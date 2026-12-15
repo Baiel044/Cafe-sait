@@ -54,7 +54,7 @@ export async function createInitialDb(now = Date.now(), menu = menuJson) {
       kitchen_alert_minutes: 15,
       day_start_hour: 0,
       payment_qr_image: null,
-      payment_qr_text: 'DEMO-QR-PAYMENT: Ала-Тоо Кафе, MBank 0555 000 000',
+      payment_qr_text: 'DEMO-QR-PAYMENT: Байэл, MBank 0555 000 000',
     },
     users,
     categories,
