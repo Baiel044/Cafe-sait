@@ -1,6 +1,6 @@
 <template>
   <header class="bar no-print">
-    <div class="brand">☕ <b>{{ title }}</b></div>
+    <div class="brand"><span class="mark" aria-hidden="true">Б</span><b>{{ title }}</b></div>
     <nav class="links">
       <router-link v-for="l in links" :key="l.to" :to="l.to">{{ t(l.label) }}</router-link>
     </nav>
@@ -44,7 +44,8 @@ function logout() {
 
 <style scoped>
 .bar { display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap; padding: 0.6rem 1rem; background: var(--ink); color: #fff; position: sticky; top: 0; z-index: 20; }
-.brand { font-family: var(--font-display); font-size: 1rem; font-weight: 600; }
+.brand { font-family: var(--font-display); font-size: 1rem; font-weight: 600; display: inline-flex; align-items: center; gap: 0.55rem; }
+.mark { width: 28px; height: 28px; border-radius: 8px; background: var(--saffron); color: var(--ink); display: grid; place-items: center; font-size: 0.95rem; font-weight: 700; }
 .links { display: flex; gap: 0.25rem; flex-wrap: wrap; }
 .links a { color: #c9cce0; text-decoration: none; padding: 0.3rem 0.6rem; border-radius: 8px; font-weight: 600; font-size: 0.9rem; }
 .links a.router-link-exact-active { background: rgba(255, 255, 255, 0.14); color: #fff; }
@@ -58,5 +59,6 @@ function logout() {
   .links { order: 10; flex: 1 0 100%; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
   .links::-webkit-scrollbar { display: none; }
   .links a { white-space: nowrap; }
+  .who { display: none; }
 }
 </style>

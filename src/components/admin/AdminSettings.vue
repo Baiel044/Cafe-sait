@@ -1,7 +1,7 @@
 <template>
   <form v-if="s" class="grid grid-2" @submit.prevent="save">
     <section class="card stack">
-      <h2>☕ {{ t('settings') }}</h2>
+      <h2>{{ t('settings') }}</h2>
       <label class="field"><span>{{ t('cafeName') }}</span><input v-model="s.name" type="text" /></label>
       <label class="field"><span>{{ t('address') }}</span><input v-model="s.address" type="text" /></label>
       <label class="field"><span>{{ t('hours') }}</span><input v-model="s.hours" type="text" /></label>
@@ -18,12 +18,12 @@
     </section>
 
     <section class="card stack">
-      <h2>⚙️ {{ t('orders') }}</h2>
+      <h2>{{ t('orders') }}</h2>
       <label class="toggle" :class="{ off: !s.accepting_orders }">
-        <input v-model="s.accepting_orders" type="checkbox" />
+        <input v-model="s.accepting_orders" type="checkbox" class="sw" />
         <b>{{ t('acceptingOrders') }}</b>
       </label>
-      <label class="row"><input v-model="s.hide_unavailable" type="checkbox" /> {{ t('hideUnavailable') }}</label>
+      <label class="row"><input v-model="s.hide_unavailable" type="checkbox" class="sw" /> {{ t('hideUnavailable') }}</label>
       <label class="field"><span>{{ t('kitchenAlert') }}</span><input v-model.number="s.kitchen_alert_minutes" type="number" min="1" max="240" /></label>
       <label class="field"><span>{{ t('dayStart') }} (0–12)</span><input v-model.number="s.day_start_hour" type="number" min="0" max="12" /></label>
       <div class="field">
