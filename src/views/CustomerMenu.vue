@@ -75,8 +75,39 @@
         </div>
       </section>
       <p v-if="!visibleCats.length" class="empty">{{ t('noData') }}</p>
-      <p class="demo-note small muted">{{ t('demoBanner') }}</p>
     </main>
+
+    <footer class="site-foot" :class="{ 'has-cart': cart.count }">
+      <div class="orn-wrap sf-orn"><Ornament /></div>
+      <div class="container sf-in">
+        <div class="sf-brand">
+          <p class="sf-name">{{ cafe.name }}</p>
+          <p class="sf-tag">{{ t('tagline') }}</p>
+        </div>
+        <dl class="sf-cols">
+          <div v-if="cafe.address">
+            <dt>{{ t('footAddress') }}</dt>
+            <dd>{{ cafe.address }}</dd>
+            <dd><a :href="mapUrl" target="_blank" rel="noopener">{{ t('openMap') }}</a></dd>
+          </div>
+          <div v-if="cafe.hours">
+            <dt>{{ t('footHours') }}</dt>
+            <dd>{{ cafe.hours }}</dd>
+            <dd class="open" :class="{ shut: !isOpen }"><i aria-hidden="true"></i>{{ isOpen ? t('openNow') : t('closedNow') }}</dd>
+          </div>
+          <div v-if="cafe.phone">
+            <dt>{{ t('footContact') }}</dt>
+            <dd><a class="tel" :href="'tel:' + cafe.phone.replace(/\s/g, '')">{{ cafe.phone }}</a></dd>
+          </div>
+        </dl>
+      </div>
+      <div class="container sf-bottom">
+        <span>© {{ year }} {{ cafe.name }}</span>
+        <router-link to="/login" class="staff">{{ t('staffLogin') }}</router-link>
+        <button type="button" class="to-top" @click="toTop">{{ t('toTop') }} <span aria-hidden="true">↑</span></button>
+      </div>
+      <p v-if="isDemo" class="container demo-note small">{{ t('demoBanner') }}</p>
+    </footer>
 
     <Transition name="rise">
       <button v-if="cart.count" ref="fab" class="cart-bar" :aria-label="t('yourOrder')" @click="openCart">
@@ -173,6 +204,9 @@ import { toastError } from '../utils/toast.js';
 import { customerOrderSchema } from '../../shared/schemas.js';
 import LangSwitch from '../components/LangSwitch.vue';
 import Ornament from '../components/Ornament.vue';
+
+const isDemo = import.meta.env.VITE_API_MODE !== 'http';
+const year = new Date().getFullYear();
 
 const route = useRoute();
 const router = useRouter();
@@ -321,10 +355,17 @@ onMounted(async () => {
   off = realtime.on('menu:updated', load); // админдин өзгөртүүсү дароо көрүнөт
 });
 onUnmounted(() => off?.());
+
+const mapUrl = computed(() => 'https://2gis.kg/bishkek/search/' + encodeURIComponent(cafe.value.address || ''));
+function toTop() {
+  const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  window.scrollTo({ top: 0, behavior: reduce ? 'auto' : 'smooth' });
+}
 </script>
 
 <style scoped>
-.page { padding-bottom: 7rem; }
+.page { min-height: 100vh; display: flex; flex-direction: column; }
+.page > main { flex: 1; width: 100%; }
 
 /* ---- Баш тилке: түнкү индиго, чоң аталыш, шырдак оюму ---- */
 .hero { background: var(--night); color: #fff; position: relative; overflow: hidden; padding-bottom: 1.6rem; }
@@ -436,5 +477,25 @@ onUnmounted(() => off?.());
 .radio input { accent-color: var(--brand); }
 .qrbox { display: flex; gap: 1rem; align-items: center; background: #f7f8fb; border-radius: 12px; padding: 0.8rem; }
 .qrbox img { width: 140px; height: 140px; border-radius: 8px; background: #fff; }
-.demo-note { margin-top: 2.5rem; text-align: center; }
+/* ---- Футер: баш тилкенин жубу, оюм үстүндө тескери ---- */
+.site-foot { background: var(--night); color: #c9cce0; margin-top: 3rem; padding-bottom: calc(1.2rem + env(safe-area-inset-bottom)); }
+.site-foot.has-cart { padding-bottom: calc(6.5rem + env(safe-area-inset-bottom)); }
+.sf-orn { transform: scaleY(-1); margin-top: -1px; }
+.sf-in { display: grid; gap: 1.8rem; padding-top: 2.2rem; padding-bottom: 2rem; }
+@media (min-width: 820px) { .sf-in { grid-template-columns: 1fr 2fr; align-items: start; } }
+.sf-name { font-family: var(--font-display); font-weight: 700; font-size: clamp(2rem, 8vw, 2.8rem); line-height: 1; letter-spacing: -0.02em; color: #fff; margin: 0; }
+.sf-tag { color: var(--saffron); font-weight: 700; margin: 0.5rem 0 0; }
+.sf-cols { display: grid; gap: 1.4rem; margin: 0; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
+.sf-cols dt { color: #8f94b3; font-size: 0.85rem; margin-bottom: 0.4rem; }
+.sf-cols dd { margin: 0 0 0.3rem; color: #fff; line-height: 1.45; }
+.sf-cols a { color: var(--saffron); text-decoration: none; border-bottom: 1px solid rgba(242, 176, 53, 0.35); }
+.sf-cols a:hover { border-bottom-color: var(--saffron); }
+.sf-cols .tel { font-family: var(--font-display); font-weight: 600; font-size: 1.15rem; color: #fff; border: 0; white-space: nowrap; }
+.sf-cols .open { display: inline-flex; color: #c9cce0; font-size: 0.9rem; }
+.sf-bottom { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem 1.2rem; border-top: 1px solid rgba(255, 255, 255, 0.1); padding-top: 1.1rem; padding-bottom: 0.6rem; font-size: 0.88rem; }
+.sf-bottom .staff { margin-left: auto; }
+.to-top { background: rgba(255, 255, 255, 0.08); color: #fff; border: 0; border-radius: 999px; padding: 0.45rem 0.9rem; font: inherit; font-weight: 700; cursor: pointer; transition: background 0.2s; }
+.to-top:hover { background: rgba(255, 255, 255, 0.16); }
+.to-top:focus-visible, .site-foot a:focus-visible { outline: 2px solid var(--saffron); outline-offset: 3px; }
+.demo-note { color: #8f94b3; padding-top: 0; margin: 0 auto; }
 </style>
