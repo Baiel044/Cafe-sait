@@ -10,14 +10,14 @@
 
       <ol v-if="!['cancelled', 'refunded'].includes(order.status)" class="steps">
         <li v-for="(s, i) in flow" :key="s" :class="{ done: i <= idx, cur: i === idx }">
-          <span class="dot">{{ i < idx ? '✓' : i + 1 }}</span>
+          <span class="dot">{{ i < idx || order.status === 'paid' ? '✓' : i + 1 }}</span>
           <span>{{ t('st_' + s) }}</span>
           <span class="small muted">{{ timeOf(s) }}</span>
         </li>
       </ol>
 
       <p v-if="order.status === 'ready'" class="note ok">🔔 {{ t('readyMsg') }}</p>
-      <p v-if="order.status === 'accepted'" class="note">{{ t('payAtDeskMsg') }}</p>
+      <p v-if="order.status === 'served'" class="note">{{ t('payAtDeskMsg') }}</p>
 
       <div>
         <div class="small muted">{{ order.type === 'dine_in' ? t('tableNo') + order.table_number : t('takeaway') }} · {{ formatDateTime(order.created_at) }}</div>
@@ -43,7 +43,7 @@ import LangSwitch from '../components/LangSwitch.vue';
 const props = defineProps({ id: { type: String, required: true } });
 const order = ref(null);
 const notFound = ref(false);
-const flow = ['accepted', 'paid', 'cooking', 'ready', 'served'];
+const flow = ['accepted', 'cooking', 'ready', 'served', 'paid'];
 const idx = computed(() => flow.indexOf(order.value?.status));
 const timeOf = (s) => {
   const h = order.value?.status_history?.find((x) => x.status === s);

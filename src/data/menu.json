@@ -28,6 +28,19 @@
     { "id": 13, "category_id": 3, "emoji": "🍹", "name": "Компот", "description": "Мөмө-жемиш компоту", "weight": "1 л", "price": 160 },
     { "id": 14, "category_id": 4, "emoji": "🍰", "name": "Медовик", "description": "Бал торту", "weight": "150 г", "price": 190 },
     { "id": 15, "category_id": 4, "emoji": "🍨", "name": "Балмуздак", "description": "3 шарик, шоколад соусу", "weight": "150 г", "price": 160 },
-    { "id": 16, "category_id": 4, "emoji": "🥐", "name": "Боорсок бал менен", "description": "Ысык боорсок, тоо балы", "weight": "200 г", "price": 120 }
+    { "id": 16, "category_id": 4, "emoji": "🥐", "name": "Боорсок бал менен", "description": "Ысык боорсок, тоо балы", "weight": "200 г", "price": 120 },
+    { "id": 17, "category_id": 1, "emoji": "🍖", "name": "Бешбармак", "description": "Колго кесилген камыр, кой эти, туздук", "weight": "400 г", "price": 380 },
+    { "id": 18, "category_id": 1, "emoji": "🥟", "name": "Самса (тандыр)", "description": "Тандырга бышырылган, уй эти, пияз", "weight": "1 даана", "price": 90 },
+    { "id": 19, "category_id": 1, "emoji": "🥟", "name": "Чучвара", "description": "Майда түймөчөлөр, сорпо, каймак", "weight": "300 г", "price": 260 },
+    { "id": 20, "category_id": 1, "emoji": "🍛", "name": "Ганфан", "description": "Күрүч, куурулган эт жана жашылча", "weight": "350 г", "price": 300 },
+    { "id": 21, "category_id": 1, "emoji": "🍝", "name": "Гөш-кесме", "description": "Ысык кесме, уй эти, кызыл калемпир", "weight": "350 г", "price": 270 },
+    { "id": 22, "category_id": 2, "emoji": "🥗", "name": "Винегрет", "description": "Кызылча, картошка, сабиз, туздалган бадыраң", "weight": "200 г", "price": 140 },
+    { "id": 23, "category_id": 2, "emoji": "🥕", "name": "Корей сабизи", "description": "Ачуу-кычкыл маринаддагы сабиз", "weight": "150 г", "price": 110 },
+    { "id": 24, "category_id": 3, "emoji": "🥤", "name": "Максым", "description": "Арпадан жасалган салттуу суусундук", "weight": "500 мл", "price": 70 },
+    { "id": 25, "category_id": 3, "emoji": "🥛", "name": "Жарма", "description": "Буудай унунан, муздак", "weight": "500 мл", "price": 70 },
+    { "id": 26, "category_id": 3, "emoji": "🍶", "name": "Кымыз", "description": "Бээнин сүтү, жайлоодон", "weight": "500 мл", "price": 180 },
+    { "id": 27, "category_id": 3, "emoji": "🍊", "name": "Апельсин ширеси", "description": "Жаңы сыгылган", "weight": "300 мл", "price": 190 },
+    { "id": 28, "category_id": 4, "emoji": "🍯", "name": "Чак-чак", "description": "Бал жана камыр", "weight": "150 г", "price": 150 },
+    { "id": 29, "category_id": 4, "emoji": "🥮", "name": "Пахлава", "description": "Жаңгак, бал, катмар камыр", "weight": "2 даана", "price": 140 }
   ]
 }

@@ -26,6 +26,17 @@ const order = (extra = {}) => ({
   ...extra,
 });
 
+// Кухня даярдайт, кассир берет — андан кийин гана төлөм
+async function cookAndServe(id) {
+  await srv.setOrderStatus(tok.cook, id, 'cooking');
+  await srv.setOrderStatus(tok.cook, id, 'ready');
+  await srv.setOrderStatus(tok.cashier, id, 'served');
+}
+const payServed = async (id, body) => {
+  await cookAndServe(id);
+  return srv.payOrder(tok.cashier, id, body);
+};
+
 beforeEach(async () => {
   now = Date.UTC(2026, 11, 15, 6, 0, 0);
   b = bus();
@@ -82,8 +93,25 @@ describe('заказдын жолу', () => {
     expect(o.table_number).toBe(3);
   });
 
-  it('төлөм сменасыз болбойт; накталай сдача эсептелет; чек түзүлөт; кухняга кетет', async () => {
+  it('жол: кабыл алынды → кухня → даяр → берилди → төлөм; сменасыз төлөм жок; сдача; чек', async () => {
     const o = await srv.createOrder(order());
+    // заказ ошол замат кухняда, баасыз
+    const kitchen = await srv.listOrders(tok.cook, { status: 'accepted,cooking' });
+    expect(kitchen).toHaveLength(1);
+    expect(kitchen[0].total_amount).toBeUndefined();
+    expect(kitchen[0].items[0].unit_price).toBeUndefined();
+
+    await srv.openShift(tok.cashier, { opening_cash: 500 });
+    // берилгенге чейин төлөөгө болбойт
+    await expect(srv.payOrder(tok.cashier, o.id, { method: 'card' })).rejects.toMatchObject({ code: 'order_not_payable' });
+    await srv.setOrderStatus(tok.cook, o.id, 'cooking');
+    await srv.setOrderStatus(tok.cook, o.id, 'ready');
+    await expect(srv.setOrderStatus(tok.cook, o.id, 'served')).rejects.toMatchObject({ status: 409 });
+    await expect(srv.payOrder(tok.cashier, o.id, { method: 'card' })).rejects.toMatchObject({ code: 'order_not_payable' });
+    await srv.setOrderStatus(tok.cashier, o.id, 'served');
+    expect((await srv.getOrderStatus(o.id)).status).toBe('served');
+
+    await srv.closeShift(tok.cashier, { closing_cash: 500 });
     await expect(srv.payOrder(tok.cashier, o.id, { method: 'cash', received_amount: 1000 })).rejects.toMatchObject({ code: 'shift_not_open' });
     await srv.openShift(tok.cashier, { opening_cash: 500 });
     await expect(srv.payOrder(tok.cashier, o.id, { method: 'cash', received_amount: 100 })).rejects.toMatchObject({ code: 'insufficient_cash' });
@@ -91,24 +119,17 @@ describe('заказдын жолу', () => {
     expect(r.payment.change_amount).toBe(340);
     expect(r.receipt.receipt_number).toBe('000001');
     expect(r.order.status).toBe('paid');
+    expect((await srv.getOrderStatus(o.id)).status_history.map((h) => h.status)).toEqual(['accepted', 'cooking', 'ready', 'served', 'paid']);
     expect(b.events.map((e) => e[0])).toContain('order:paid');
-
-    // ашпозчу баасыз көрөт
-    const kitchen = await srv.listOrders(tok.cook, { status: 'paid,cooking' });
-    expect(kitchen).toHaveLength(1);
-    expect(kitchen[0].total_amount).toBeUndefined();
-    expect(kitchen[0].items[0].unit_price).toBeUndefined();
-
-    await srv.setOrderStatus(tok.cook, o.id, 'cooking');
-    await srv.setOrderStatus(tok.cook, o.id, 'ready');
-    await expect(srv.setOrderStatus(tok.cook, o.id, 'served')).rejects.toMatchObject({ status: 409 });
-    await srv.setOrderStatus(tok.cashier, o.id, 'served');
-    expect((await srv.getOrderStatus(o.id)).status).toBe('served');
+    // төлөнгөндөн кийин жокко чыгарууга болбойт
+    await expect(srv.cancelOrder(tok.cashier, o.id, { reason: 'Кеч калды' })).rejects.toMatchObject({ code: 'only_unpaid_can_be_cancelled' });
   });
 
   it('жокко чыгаруу: себеби милдеттүү, төлөнгөнүн жокко чыгарууга болбойт', async () => {
     const o = await srv.createOrder(order());
     await expect(srv.cancelOrder(tok.cashier, o.id, { reason: '' })).rejects.toMatchObject({ status: 400 });
+    // төлөнө элек заказды кухняда болсо да жокко чыгарса болот
+    await srv.setOrderStatus(tok.cook, o.id, 'cooking');
     await srv.cancelOrder(tok.cashier, o.id, { reason: 'Кардар келген жок' });
     expect((await srv.getOrderStatus(o.id)).status).toBe('cancelled');
     const log = await srv.auditLog(tok.admin);
@@ -118,7 +139,8 @@ describe('заказдын жолу', () => {
   it('кайтарууну кассир жасай албайт, админ/ээси жасайт', async () => {
     await srv.openShift(tok.cashier, { opening_cash: 0 });
     const o = await srv.createOrder(order());
-    await srv.payOrder(tok.cashier, o.id, { method: 'card' });
+    await expect(srv.refundOrder(tok.admin, o.id, { reason: 'Тамак муздак' })).rejects.toMatchObject({ code: 'order_not_refundable' });
+    await payServed(o.id, { method: 'card' });
     await expect(srv.refundOrder(tok.cashier, o.id, { reason: 'Тамак муздак' })).rejects.toMatchObject({ status: 403 });
     await srv.refundOrder(tok.owner, o.id, { reason: 'Тамак муздак' });
     expect((await srv.getOrderStatus(o.id)).status).toBe('refunded');
@@ -132,9 +154,9 @@ describe('смена жана отчеттор', () => {
     const c = await srv.createOrder(order({ payment_method: 'card' }));
     const q = await srv.createOrder(order({ payment_method: 'qr' }));
     const x = await srv.createOrder(order());
-    await srv.payOrder(tok.cashier, a.id, { method: 'cash', received_amount: 700 });
-    await srv.payOrder(tok.cashier, c.id, { method: 'card' });
-    await srv.payOrder(tok.cashier, q.id, { method: 'qr' });
+    await payServed(a.id, { method: 'cash', received_amount: 700 });
+    await payServed(c.id, { method: 'card' });
+    await payServed(q.id, { method: 'qr' });
     await srv.cancelOrder(tok.cashier, x.id, { reason: 'Ката заказ' });
     const z = await srv.closeShift(tok.cashier, { closing_cash: 1660 });
     expect(z.z_report.total).toBe(660 * 3);
@@ -156,8 +178,8 @@ describe('смена жана отчеттор', () => {
     await srv.openShift(tok.cashier, { opening_cash: 0 });
     const a = await srv.createOrder(order());
     const b2 = await srv.createOrder(order());
-    await srv.payOrder(tok.cashier, a.id, { method: 'card' });
-    await srv.payOrder(tok.cashier, b2.id, { method: 'card' });
+    await payServed(a.id, { method: 'card' });
+    await payServed(b2.id, { method: 'card' });
     await srv.refundOrder(tok.admin, b2.id, { reason: 'Кайтаруу' });
     const data = await srv.adminData(tok.admin);
     const lagman = data.menu_items.find((i) => i.id === 1);
@@ -195,5 +217,30 @@ describe('смена жана отчеттор', () => {
     expect(m.previous.turnover).toBeGreaterThan(0);
     const shifts = await srv.listShifts(tok.owner);
     expect(shifts.every((s) => s.z_report.difference === 0)).toBe(true);
+  });
+});
+
+describe('браузердеги эски демо базаны жаңыртуу', () => {
+  it('v1 → v2: аталыш, жаңы тамактар, мурун төлөнгөн заказдар', async () => {
+    const { createInitialDb, migrateDb, DB_VERSION } = await import('../src/api/local/seed.js');
+    const db = await createInitialDb(now);
+    db.version = 1;
+    db.settings.name = 'Ала-Тоо Кафе';
+    db.menu_items = db.menu_items.slice(0, 16);
+    db.seq.menu_items = 17; // админ мурун бир позиция кошкон
+    db.menu_items.push({ ...db.menu_items[0], id: 17, name: 'Админдин тамагы' });
+    db.orders = [
+      { id: 'a', status: 'accepted' },
+      { id: 'b', status: 'cooking', paid_at: now },
+      { id: 'c', status: 'served', paid_at: now },
+    ];
+    expect(migrateDb(db)).toBe(true);
+    expect(db.version).toBe(DB_VERSION);
+    expect(db.settings.name).toBe('Байэл');
+    expect(db.menu_items.find((i) => i.name === 'Бешбармак')).toBeTruthy();
+    expect(db.menu_items.find((i) => i.name === 'Админдин тамагы').id).toBe(17);
+    expect(new Set(db.menu_items.map((i) => i.id)).size).toBe(db.menu_items.length);
+    expect(db.orders.map((o) => o.status)).toEqual(['accepted', 'paid', 'paid']);
+    expect(migrateDb(db)).toBe(false);
   });
 });

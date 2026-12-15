@@ -81,7 +81,7 @@ export async function generateDemoHistory(user, days = 45) {
             customer_name: 'Демо',
             customer_phone: '+996 700 000 000',
             payment_method: method,
-            status: cancelled ? 'cancelled' : 'served',
+            status: cancelled ? 'cancelled' : 'paid',
             total_amount: dec(total),
             source: 'demo',
             is_demo: true,

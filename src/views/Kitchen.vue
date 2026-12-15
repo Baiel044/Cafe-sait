@@ -16,14 +16,14 @@
           <b class="no">№{{ o.order_number }}</b>
           <span class="where">{{ o.type === 'dine_in' ? '🍽 ' + t('tableNo') + o.table_number : '🥡 ' + t('takeaway') }}</span>
         </header>
-        <div class="timer num">⏱ {{ formatDuration(now - (o.paid_at || o.created_at)) }}</div>
-        <span class="badge" :class="o.status === 'paid' ? 'b-accepted' : 'b-cooking'">{{ o.status === 'paid' ? t('st_new') : t('st_cooking') }}</span>
+        <div class="timer num">⏱ {{ formatDuration(now - o.created_at) }}</div>
+        <span class="badge" :class="o.status === 'accepted' ? 'b-accepted' : 'b-cooking'">{{ o.status === 'accepted' ? t('st_new') : t('st_cooking') }}</span>
         <ul class="items">
           <li v-for="(i, k) in o.items" :key="k"><b class="num">{{ i.quantity }}×</b> {{ i.item_name }}</li>
         </ul>
         <p v-if="o.comment" class="comment">💬 {{ o.comment }}</p>
         <div class="actions">
-          <button v-if="o.status === 'paid'" class="btn btn-lg" @click="setStatus(o, 'cooking')">🔥 {{ t('start') }}</button>
+          <button v-if="o.status === 'accepted'" class="btn btn-lg" @click="setStatus(o, 'cooking')">🔥 {{ t('start') }}</button>
           <button class="btn btn-ok btn-lg" @click="setStatus(o, 'ready')">✓ {{ t('ready') }}</button>
         </div>
       </article>
@@ -49,15 +49,15 @@ const fresh = reactive(new Set());
 // Кухня экранында баалар жана суммалар жок (сервер аларды жибербейт)
 async function load() {
   try {
-    const list = await api.listOrders({ status: 'paid,cooking' });
+    const list = await api.listOrders({ status: 'accepted,cooking' });
     // FIFO: эң эскиси сол жакта
-    orders.value = list.sort((a, b) => (a.paid_at || a.created_at) - (b.paid_at || b.created_at));
+    orders.value = list.sort((a, b) => a.created_at - b.created_at);
   } catch (e) {
     toastError(e);
   }
 }
 
-const isLate = (o) => now.value - (o.paid_at || o.created_at) > alertMin.value * 60_000;
+const isLate = (o) => now.value - o.created_at > alertMin.value * 60_000;
 
 async function setStatus(o, status) {
   try {
@@ -85,7 +85,7 @@ onMounted(async () => {
   }
   timer = setInterval(() => (now.value = Date.now()), 1000);
   offs.push(
-    realtime.on('order:paid', (d) => {
+    realtime.on('order:new', (d) => {
       load();
       beep(2);
       fresh.add(d.id);

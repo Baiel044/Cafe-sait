@@ -2,7 +2,7 @@
 // 1-этапта бул класстын ордуна Express + PostgreSQL келет, ал эми Vue коду өзгөрбөйт.
 import * as S from '../../../shared/schemas.js';
 import * as R from './reports.js';
-import { createInitialDb } from './seed.js';
+import { createInitialDb, migrateDb } from './seed.js';
 import { hashPassword, verifyPassword, randomToken } from './hash.js';
 import { mul, sum, sub, round2 } from '../../utils/money.js';
 import { dayKey, periodRange, startOfDayTs, addDays, HOUR, DAY } from '../../utils/time.js';
@@ -18,7 +18,9 @@ export class ApiError extends Error {
 
 const TOKEN_TTL = 12 * HOUR; // JWT 12 саат
 const STAFF = ['cashier', 'cook', 'admin', 'owner'];
-const ORDER_FLOW = ['accepted', 'paid', 'cooking', 'ready', 'served'];
+// Заказдын жолу: кабыл алынды → даярдалууда → даяр → берилди → төлөндү (төлөм акырында)
+const ORDER_FLOW = ['accepted', 'cooking', 'ready', 'served', 'paid'];
+const UNPAID = ['accepted', 'cooking', 'ready', 'served'];
 
 function parse(schema, data) {
   const r = schema.safeParse(data);
@@ -42,13 +44,7 @@ export class LocalServer {
   async #init() {
     const db = this.store.load();
     if (!db) return this.store.save(await createInitialDb(this.now()));
-    // Мурунку демонун демейки аталышы браузерде сакталып калган болсо — жаңыртуу
-    if (db.settings?.name === 'Ала-Тоо Кафе') {
-      db.settings.name = 'Байэл';
-      if (typeof db.settings.payment_qr_text === 'string')
-        db.settings.payment_qr_text = db.settings.payment_qr_text.replace('Ала-Тоо Кафе', 'Байэл');
-      this.store.save(db);
-    }
+    if (migrateDb(db)) this.store.save(db);
   }
 
   async reset() {
@@ -330,7 +326,7 @@ export class LocalServer {
       const shift = this.#openShift(db, user.id);
       if (!shift) throw new ApiError(409, 'shift_not_open');
       const o = this.#order(db, id);
-      if (o.status !== 'accepted') throw new ApiError(409, 'order_not_payable');
+      if (o.status !== 'served') throw new ApiError(409, 'order_not_payable');
       let received = o.total_amount;
       let change = 0;
       if (method === 'cash') {
@@ -377,7 +373,7 @@ export class LocalServer {
     const o = this.#tx((db) => {
       const user = this.#auth(db, token, ['cashier', 'admin']);
       const o = this.#order(db, id);
-      if (o.status !== 'accepted') throw new ApiError(409, 'only_unpaid_can_be_cancelled');
+      if (!UNPAID.includes(o.status)) throw new ApiError(409, 'only_unpaid_can_be_cancelled');
       o.cancel_reason = reason;
       o.cancelled_by = user.id;
       o.cancelled_at = this.now();
@@ -397,7 +393,7 @@ export class LocalServer {
     const o = this.#tx((db) => {
       const user = this.#auth(db, token, ['admin']);
       const o = this.#order(db, id);
-      if (!['paid', 'cooking', 'ready', 'served'].includes(o.status)) throw new ApiError(409, 'order_not_refundable');
+      if (o.status !== 'paid') throw new ApiError(409, 'order_not_refundable');
       const payment = db.payments.find((p) => p.order_id === o.id);
       const openShift = db.shifts.filter((s) => !s.closed_at).sort((a, b) => b.opened_at - a.opened_at)[0];
       db.refunds.push({
@@ -420,14 +416,14 @@ export class LocalServer {
     return o;
   }
 
-  /** PATCH /orders/:id/status — ашпозчу: «Даярдалууда»/«Даяр»; кассир: «Берилди» */
+  /** PATCH /orders/:id/status — ашпозчу: «Даярдалууда»/«Даяр»; кассир: «Берилди» (андан кийин төлөм) */
   async setOrderStatus(token, id, status) {
     await this.ready;
     const o = this.#tx((db) => {
       const user = this.#auth(db, token, ['cook', 'cashier']);
       const o = this.#order(db, id);
       const allowed = {
-        cook: { paid: ['cooking', 'ready'], cooking: ['ready'] },
+        cook: { accepted: ['cooking', 'ready'], cooking: ['ready'] },
         cashier: { ready: ['served'] },
       };
       const roleRules = user.role === 'owner' ? { ...allowed.cook, ...allowed.cashier } : allowed[user.role];
@@ -909,7 +905,7 @@ export class LocalServer {
             customer_phone: '+996 700 000 000',
             comment: '',
             payment_method: method,
-            status: cancelled ? 'cancelled' : 'served',
+            status: cancelled ? 'cancelled' : 'paid',
             total_amount: total,
             items: lines,
             source: 'demo',

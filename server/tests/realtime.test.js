@@ -63,21 +63,25 @@ test('окуялар туура бөлмөлөргө гана барат', async
   await wait(150);
   expect(cashier.find((e) => e[0] === 'order:new')?.[1].id).toBe(o.id);
   expect(Date.now() - t0).toBeLessThan(2000); // кассага 2 секунд ичинде
-  expect(cook.some((e) => e[0] === 'order:new')).toBe(false);
+  // заказ ошол замат кухняга да барат (төлөм акырында)
+  expect(cook.find((e) => e[0] === 'order:new')?.[1].id).toBe(o.id);
 
   await h
     .post(API + '/shifts/open')
     .set(auth(tok.cashier))
     .send({ opening_cash: 0 });
-  await h.post(`${API}/orders/${o.id}/pay`).set(auth(tok.cashier)).send({ method: 'card' });
   await h.patch(`${API}/orders/${o.id}/status`).set(auth(tok.cook)).send({ status: 'ready' });
+  await h.patch(`${API}/orders/${o.id}/status`).set(auth(tok.cashier)).send({ status: 'served' });
+  await h.post(`${API}/orders/${o.id}/pay`).set(auth(tok.cashier)).send({ method: 'card' });
   await wait(200);
-  expect(cook.some((e) => e[0] === 'order:paid')).toBe(true);
+  expect(cashier.some((e) => e[0] === 'order:paid')).toBe(true);
+  expect(cook.some((e) => e[0] === 'order:paid')).toBe(false);
   expect(cust.filter((e) => e[0] === 'order:status').map((e) => e[1].status)).toEqual([
-    'paid',
     'ready',
+    'served',
+    'paid',
   ]);
   expect(cust.some((e) => e[0] === 'order:new' || e[0] === 'order:paid')).toBe(false);
   expect(stranger.length).toBe(0); // башка кардар бөтөн заказдын статусун албайт
-  expect(cashier.filter((e) => e[0] === 'order:status').length).toBe(2);
+  expect(cashier.filter((e) => e[0] === 'order:status').length).toBe(3);
 });

@@ -16,7 +16,7 @@ const rangeQ = z
   .refine((q) => q.from <= q.to, { message: 'range', path: ['from'] });
 const filtersQ = z.object({
   status: z
-    .enum(['accepted', 'paid', 'cooking', 'ready', 'served', 'cancelled', 'refunded'])
+    .enum(['accepted', 'cooking', 'ready', 'served', 'paid', 'cancelled', 'refunded'])
     .optional(),
   cashier_id: z.coerce.number().int().positive().optional(),
   method: z.enum(['cash', 'card', 'qr']).optional(),
