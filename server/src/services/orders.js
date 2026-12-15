@@ -127,6 +127,9 @@ export async function listOrders(user, { status, date, from, to } = {}) {
 /** POST /orders/:id/pay — төлөм, чек, заказ кухняга кетет. */
 export async function payOrder(user, id, { method, received_amount }, bus) {
   const res = await prisma.$transaction(async (tx) => {
+    // closeShift() менен бир кулпу: смена жабылып жатканда төлөм ага жабышпайт,
+    // Z-отчёт төлөмдөн кийин гана эсептелет (же төлөм shift_not_open алат).
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(${user.id})`;
     const shift = await openShiftOf(user.id, tx);
     if (!shift) throw new ApiError(409, 'shift_not_open');
     const o = await findOrder(id, tx);

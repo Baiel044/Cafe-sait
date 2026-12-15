@@ -144,7 +144,7 @@ import { ref, computed, watch, onMounted, onUnmounted } from 'vue';
 import { api, realtime } from '../api/index.js';
 import { t, locale } from '../i18n.js';
 import { formatSom } from '../utils/money.js';
-import { formatDateTime, dayKey, addDays, startOfDayTs } from '../utils/time.js';
+import { formatDateTime, dayKey, addDays } from '../utils/time.js';
 import { printZReport, printHtml, esc } from '../utils/print.js';
 import { downloadXlsx } from '../utils/export.js';
 import { toast, toastError } from '../utils/toast.js';
@@ -233,23 +233,26 @@ async function loadReports() {
   try {
     if (from.value > to.value) [from.value, to.value] = [to.value, from.value];
     range.value = await api.reportRange(from.value, to.value, locale.value);
-    orderRows.value = await api.reportOrders({
-      from: startOfDayTs(from.value),
-      to: startOfDayTs(addDays(to.value, 1)) - 1,
-      status: fStatus.value || undefined,
-      cashier_id: fCashier.value || undefined,
-      method: fMethod.value || undefined,
-    });
+    // Иш күнүнүн чектери (day_start_hour) — отчеттогудай эле
+    orderRows.value = await api.reportOrders({ from: range.value.from, to: range.value.to, ...activeFilters() });
     cashiers.value = (await api.listStaff()).filter((u) => ['cashier', 'owner', 'admin'].includes(u.role));
   } catch (e) {
     toastError(e);
   }
 }
 
+function activeFilters() {
+  return {
+    status: fStatus.value || undefined,
+    cashier_id: fCashier.value || undefined,
+    method: fMethod.value || undefined,
+  };
+}
+
 async function exportXlsx() {
   const r = range.value;
   try {
-    if (api.exportReport) return await api.exportReport(from.value, to.value, 'xlsx', locale.value);
+    if (api.exportReport) return await api.exportReport(from.value, to.value, 'xlsx', locale.value, activeFilters());
     await downloadXlsx(`report_${from.value}_${to.value}.xlsx`, [
       {
         name: 'Жыйынтык',

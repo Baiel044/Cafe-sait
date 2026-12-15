@@ -14,15 +14,16 @@ const dateKey = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 const rangeQ = z
   .object({ from: dateKey, to: dateKey, lang: z.enum(['ky', 'ru']).optional().default('ky') })
   .refine((q) => q.from <= q.to, { message: 'range', path: ['from'] });
-const ordersQ = z.object({
-  from: z.coerce.number().int(),
-  to: z.coerce.number().int(),
+const filtersQ = z.object({
   status: z
     .enum(['accepted', 'paid', 'cooking', 'ready', 'served', 'cancelled', 'refunded'])
     .optional(),
   cashier_id: z.coerce.number().int().positive().optional(),
   method: z.enum(['cash', 'card', 'qr']).optional(),
 });
+const ordersQ = z
+  .object({ from: z.coerce.number().int(), to: z.coerce.number().int() })
+  .and(filtersQ);
 
 export function reportRoutes({ config }) {
   const r = Router();
@@ -64,7 +65,10 @@ export function reportRoutes({ config }) {
   r.get(
     '/reports/export',
     ah(async (req, res) => {
-      const q = parse(rangeQ.and(z.object({ format: z.enum(['xlsx', 'pdf']) })), req.query);
+      const q = parse(
+        rangeQ.and(z.object({ format: z.enum(['xlsx', 'pdf']) })).and(filtersQ),
+        req.query,
+      );
       const s = await getSettings();
       const data = await R.reportRange(q.from, q.to, q.lang);
       const name = `report_${q.from}_${q.to}`;
@@ -74,7 +78,14 @@ export function reportRoutes({ config }) {
           .set('Content-Disposition', `attachment; filename="${name}.pdf"`)
           .send(await reportPdf(s.name, q.from, q.to, data));
       } else {
-        const orders = await R.reportOrders({ from: data.from, to: data.to });
+        // Ээси таблицага койгон фильтрлер экспортко да колдонулат
+        const orders = await R.reportOrders({
+          from: data.from,
+          to: data.to,
+          status: q.status,
+          cashier_id: q.cashier_id,
+          method: q.method,
+        });
         res
           .type('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
           .set('Content-Disposition', `attachment; filename="${name}.xlsx"`)

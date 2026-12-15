@@ -124,8 +124,11 @@ export const api = {
   reportSummary: (period) => req('GET', '/reports/summary', { query: { period } }),
   reportRange: (from, to, lang) => req('GET', '/reports/range', { query: { from, to, lang } }),
   reportOrders: (q) => req('GET', '/reports/orders', { query: q }),
-  exportReport: async (from, to, format, lang) => {
-    const res = await req('GET', '/reports/export', { query: { from, to, format, lang }, raw: true });
+  exportReport: async (from, to, format, lang, filters = {}) => {
+    const res = await req('GET', '/reports/export', {
+      query: { from, to, format, lang, ...filters },
+      raw: true,
+    });
     download(await res.blob(), `report_${from}_${to}.${format}`);
   },
   listStaff: () => req('GET', '/staff'),

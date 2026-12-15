@@ -1,4 +1,5 @@
 import { jest } from '@jest/globals';
+import ExcelJS from 'exceljs';
 import { prisma, resetDb, makeApp, login, auth, orderBody } from './helpers.js';
 
 let http, events, tok;
@@ -161,6 +162,25 @@ describe('заказдын жолу', () => {
     ]);
     expect(rs.filter((r) => r.status === 200)).toHaveLength(1);
     expect(await prisma.payment.count()).toBe(1);
+  });
+
+  test('смена жабылып жатканда төлөм жабык сменага жабышпайт (Z-отчёт толук)', async () => {
+    await openShift();
+    const ids = [];
+    for (let i = 0; i < 6; i++) ids.push((await create()).body.id);
+    const [close, ...pays] = await Promise.all([
+      http
+        .post(API + '/shifts/close')
+        .set(auth(tok.cashier))
+        .send({ closing_cash: 0 }),
+      ...ids.map((id) => pay(id, { method: 'card' })),
+    ]);
+    expect(close.status).toBe(200);
+    const paidInShift = await prisma.payment.count({ where: { shift_id: close.body.id } });
+    // Z-отчёттогу заказдар = ушул сменага жазылган бардык төлөмдөр
+    expect(close.body.z_report.orders).toBe(paidInShift);
+    // калган төлөмдөр смена жабык деп четке кагылган
+    expect(pays.filter((r) => r.status === 409).length).toBe(ids.length - paidInShift);
   });
 
   test('жокко чыгаруу себеби менен; төлөнгөнүн жокко чыгарууга болбойт; кайтаруу админ/ээси гана', async () => {
@@ -354,6 +374,24 @@ describe('смена жана отчеттор', () => {
       });
     expect(xlsx.status).toBe(200);
     expect(xlsx.body.subarray(0, 2).toString()).toBe('PK');
+    const orderSheetRows = async (query) => {
+      const r = await http
+        .get(`${API}/reports/export?from=${today}&to=${today}&format=xlsx${query}`)
+        .set(auth(tok.owner))
+        .buffer(true)
+        .parse((res, cb) => {
+          const c = [];
+          res.on('data', (d) => c.push(d));
+          res.on('end', () => cb(null, Buffer.concat(c)));
+        });
+      const wb = new ExcelJS.Workbook();
+      await wb.xlsx.load(r.body);
+      return wb.getWorksheet('Заказдар').rowCount - 1; // баш сапсыз
+    };
+    expect(await orderSheetRows('')).toBe(2);
+    // таблицадагы фильтрлер экспортко да колдонулат
+    expect(await orderSheetRows('&status=refunded')).toBe(1);
+    expect(await orderSheetRows('&method=qr')).toBe(0);
     const pdf = await http
       .get(`${API}/reports/export?from=${today}&to=${today}&format=pdf`)
       .set(auth(tok.owner))
