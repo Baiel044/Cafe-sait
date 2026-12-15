@@ -441,7 +441,8 @@ onUnmounted(() => offs.forEach((f) => f()));
 .open-shift { max-width: 420px; margin: 2rem auto; }
 .shiftbar { display: flex; flex-wrap: wrap; gap: 0.75rem 1.25rem; align-items: center; margin-bottom: 1rem; }
 .stat { display: flex; flex-direction: column; }
-.stat span { font-size: 0.75rem; color: var(--muted); text-transform: uppercase; }
+.stat span { font-size: 0.8rem; font-weight: 600; color: var(--muted); }
+.stat b { font-family: var(--font-display); font-weight: 600; }
 .stat b { font-size: 1.05rem; }
 .cols { display: grid; gap: 1rem; }
 @media (min-width: 900px) { .cols { grid-template-columns: 1.3fr 1fr 1fr; } }
@@ -451,8 +452,9 @@ onUnmounted(() => offs.forEach((f) => f()));
 @keyframes flash { 50% { background: var(--warn-soft); } }
 .ocard.ready { border-color: var(--ok); }
 .ocard.ready .btn { margin-top: 0.4rem; }
-.no { font-size: 1.25rem; }
-.sum { font-size: 1.15rem; }
+.no { font-family: var(--font-display); font-size: 1.2rem; font-weight: 700; }
+.ocard { animation: pop-in 0.35s var(--ease-out); }
+.sum { font-family: var(--font-display); font-size: 1.1rem; font-weight: 600; }
 .comment { background: var(--warn-soft); padding: 0.4rem 0.6rem; border-radius: 8px; margin: 0.3rem 0; font-size: 0.9rem; }
 .hist { margin-top: 1rem; }
 .hist summary { cursor: pointer; font-weight: 700; padding: 0.4rem 0; }

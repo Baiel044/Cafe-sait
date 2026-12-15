@@ -1,37 +1,37 @@
 <template>
   <div class="page">
     <header class="hero">
+      <div class="container hero-top">
+        <router-link to="/login" class="staff small">{{ t('staffLogin') }}</router-link>
+        <LangSwitch />
+      </div>
       <div class="container hero-in">
-        <div class="logo" aria-hidden="true">
-          <img v-if="isImg(cafe.logo)" :src="cafe.logo" alt="" />
-          <span v-else>{{ cafe.logo || '☕' }}</span>
-        </div>
-        <div class="info">
-          <h1>{{ cafe.name }}</h1>
-          <div class="meta small">
-            <span>📍 {{ cafe.address }}</span>
-            <span>🕘 {{ cafe.hours }}</span>
-            <a :href="'tel:' + (cafe.phone || '').replace(/\s/g, '')">📞 {{ cafe.phone }}</a>
-          </div>
-        </div>
-        <div class="hero-tools">
-          <LangSwitch />
-          <router-link to="/login" class="staff small">{{ t('staffLogin') }}</router-link>
+        <img v-if="isImg(cafe.logo)" class="logo" :src="cafe.logo" alt="" />
+        <h1 class="name">{{ cafe.name }}</h1>
+        <p class="tagline">{{ t('tagline') }}</p>
+        <div class="facts">
+          <span class="open" :class="{ shut: !isOpen }"><i aria-hidden="true"></i>{{ isOpen ? t('openNow') : t('closedNow') }}<template v-if="cafe.hours">, {{ cafe.hours }}</template></span>
+          <span v-if="cafe.address">{{ cafe.address }}</span>
+          <a v-if="cafe.phone" :href="'tel:' + cafe.phone.replace(/\s/g, '')">{{ cafe.phone }}</a>
         </div>
       </div>
+      <div class="orn-wrap"><Ornament draw /></div>
     </header>
 
     <div v-if="!cafe.accepting_orders" class="closed">{{ t('notAccepting') }}</div>
     <router-link v-if="lastOrder" :to="'/order/' + lastOrder.id" class="active-order">
-      {{ t('orderNo') }}{{ lastOrder.number }} — {{ t('statusTitle') }} →
+      <span>{{ t('orderNo') }}{{ lastOrder.number }}</span><span class="small">{{ t('statusTitle') }}</span>
     </router-link>
 
     <div class="sticky">
       <div class="container sticky-in">
-        <input v-model="q" type="search" :placeholder="t('search')" :aria-label="t('search2')" />
+        <label class="search">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
+          <input v-model="q" type="search" :placeholder="t('search')" :aria-label="t('search2')" />
+        </label>
         <div class="chips" role="tablist">
-          <button :class="{ on: activeCat === null }" @click="activeCat = null">{{ t('all') }}</button>
-          <button v-for="c in categories" :key="c.id" :class="{ on: activeCat === c.id }" @click="activeCat = c.id">
+          <button role="tab" :aria-selected="activeCat === null" :class="{ on: activeCat === null }" @click="activeCat = null">{{ t('all') }}</button>
+          <button v-for="c in categories" :key="c.id" role="tab" :aria-selected="activeCat === c.id" :class="{ on: activeCat === c.id }" @click="activeCat = c.id">
             {{ catName(c) }}
           </button>
         </div>
@@ -39,31 +39,35 @@
     </div>
 
     <main class="container">
-      <p v-if="tableNumber" class="table-note">🪑 {{ t('tableNo') }}{{ tableNumber }}</p>
+      <p v-if="tableNumber" class="table-note">{{ t('tableNo') }}{{ tableNumber }}</p>
       <section v-for="c in visibleCats" :key="c.id" class="cat">
-        <h2>{{ catName(c) }}</h2>
+        <h2>{{ catName(c) }} <span class="count">{{ itemsOf(c.id).length }}</span></h2>
         <div class="items">
-          <article v-for="it in itemsOf(c.id)" :key="it.id" class="item" :class="{ off: !it.is_available }">
-            <div class="pic">
-              <img v-if="it.image_url" :src="it.image_url" :alt="it.name" loading="lazy" />
-              <span v-else aria-hidden="true">{{ it.emoji }}</span>
-              <span v-if="!it.is_available" class="badge b-cancelled na">{{ t('unavailable') }}</span>
+          <article v-for="it in itemsOf(c.id)" :key="it.id" class="item" :class="{ off: !it.is_available, incart: cart.qtyOf(it.id) }">
+            <div class="pic" :class="'tone-' + (((c.sort_order ?? c.id) - 1) % 4)">
+              <img v-if="it.image_url" :src="it.image_url" :alt="it.name" loading="lazy" decoding="async" @load="(e) => e.target.classList.add('in')" />
+              <span v-else class="emoji" aria-hidden="true">{{ it.emoji }}</span>
+              <span v-if="!it.is_available" class="na">{{ t('unavailable') }}</span>
             </div>
             <div class="body">
               <h3>{{ it.name }}</h3>
-              <p class="desc small muted">{{ it.description }}</p>
+              <p class="desc">{{ it.description }}</p>
               <div class="foot">
-                <div>
-                  <div class="price num">{{ formatSom(it.price) }}</div>
-                  <div class="small muted">{{ it.weight }}</div>
+                <div class="pw">
+                  <span class="price num">{{ formatSom(it.price) }}</span>
+                  <span v-if="it.weight" class="weight">{{ it.weight }}</span>
                 </div>
                 <template v-if="it.is_available && cafe.accepting_orders">
-                  <div v-if="cart.qtyOf(it.id)" class="qty">
-                    <button class="btn btn-sm" aria-label="−" @click="cart.dec(it.id)">−</button>
-                    <b class="num">{{ cart.qtyOf(it.id) }}</b>
-                    <button class="btn btn-sm" aria-label="+" @click="cart.add(it)">+</button>
-                  </div>
-                  <button v-else class="btn btn-primary btn-sm" @click="cart.add(it)">+ {{ t('add') }}</button>
+                  <Transition name="swap" mode="out-in">
+                    <div v-if="cart.qtyOf(it.id)" key="q" class="stepper">
+                      <button :aria-label="'− ' + it.name" @click="cart.dec(it.id)">−</button>
+                      <b :key="cart.qtyOf(it.id)" class="num tick">{{ cart.qtyOf(it.id) }}</b>
+                      <button :aria-label="'+ ' + it.name" @click="add(it, $event)">+</button>
+                    </div>
+                    <button v-else key="a" class="add" :aria-label="t('addToCart') + ': ' + it.name" @click="add(it, $event)">
+                      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
+                    </button>
+                  </Transition>
                 </template>
               </div>
             </div>
@@ -74,9 +78,13 @@
       <p class="demo-note small muted">{{ t('demoBanner') }}</p>
     </main>
 
-    <button v-if="cart.count" class="cart-fab btn btn-primary btn-lg" @click="openCart">
-      🛒 {{ t('cart') }} · {{ cart.count }} · <span class="num">{{ formatSom(cart.total) }}</span>
-    </button>
+    <Transition name="rise">
+      <button v-if="cart.count" ref="fab" class="cart-bar" :aria-label="t('yourOrder')" @click="openCart">
+        <span :key="cart.count" class="cnt num">{{ cart.count }}</span>
+        <span class="lbl">{{ t('cart') }}</span>
+        <span class="sum num">{{ formatSom(cart.total) }}</span>
+      </button>
+    </Transition>
 
     <!-- Себет жана заказ берүү -->
     <div v-if="sheet" class="modal-bg" @click.self="sheet = null">
@@ -86,7 +94,7 @@
           <p v-if="!cart.count" class="empty">{{ t('cartEmpty') }}</p>
           <ul class="lines">
             <li v-for="l in cart.lines" :key="l.id">
-              <span class="em">{{ l.emoji }}</span>
+              <span class="em"><img v-if="imgOf(l.id)" :src="imgOf(l.id)" alt="" /><template v-else>{{ l.emoji }}</template></span>
               <div class="ln">
                 <b>{{ l.name }}</b>
                 <div class="small muted num">{{ formatSom(l.price) }} × {{ l.quantity }} = {{ formatSom(mul(l.price, l.quantity)) }}</div>
@@ -103,7 +111,7 @@
           <div class="row">
             <button class="btn" :disabled="!cart.count" @click="cart.clear()">{{ t('clear') }}</button>
             <div class="spacer" />
-            <button class="btn btn-primary btn-lg" :disabled="!cart.count || !cafe.accepting_orders" @click="sheet = 'checkout'">{{ t('checkout') }} →</button>
+            <button class="btn btn-primary btn-lg" :disabled="!cart.count || !cafe.accepting_orders" @click="sheet = 'checkout'">{{ t('checkout') }}</button>
           </div>
         </template>
 
@@ -164,6 +172,7 @@ import { qrDataUrl } from '../utils/qr.js';
 import { toastError } from '../utils/toast.js';
 import { customerOrderSchema } from '../../shared/schemas.js';
 import LangSwitch from '../components/LangSwitch.vue';
+import Ornament from '../components/Ornament.vue';
 
 const route = useRoute();
 const router = useRouter();
@@ -207,10 +216,50 @@ const filtered = computed(() => {
   const s = q.value.trim().toLowerCase();
   return items.value.filter((i) => !s || i.name.toLowerCase().includes(s));
 });
+const imgOf = (id) => items.value.find((i) => i.id === id)?.image_url || null;
 const itemsOf = (cid) => filtered.value.filter((i) => i.category_id === cid);
 const visibleCats = computed(() =>
   categories.value.filter((c) => (activeCat.value === null || c.id === activeCat.value) && itemsOf(c.id).length),
 );
+
+const fab = ref(null);
+
+// «Азыр ачык»: иш убактысы «09:00 – 23:00» форматында болсо Бишкек убактысы менен салыштырат
+const isOpen = computed(() => {
+  if (!cafe.value.accepting_orders) return false;
+  const m = String(cafe.value.hours || '').match(/(\d{1,2}):(\d{2}).*?(\d{1,2}):(\d{2})/);
+  if (!m) return true;
+  const parts = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Bishkek', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(new Date());
+  const now = Number(parts.find((p) => p.type === 'hour').value) * 60 + Number(parts.find((p) => p.type === 'minute').value);
+  const from = +m[1] * 60 + +m[2];
+  const to = +m[3] * 60 + +m[4];
+  return from <= to ? now >= from && now < to : now >= from || now < to;
+});
+
+// Себетке кошуу: баскычтан себетке «учуп» барган тегерек (кыймыл азайтылса — жок)
+function add(it, ev) {
+  const first = !cart.count;
+  cart.add(it);
+  if (first || !fab.value || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const from = ev.currentTarget.getBoundingClientRect();
+  const to = fab.value.querySelector('.cnt').getBoundingClientRect();
+  const dot = document.createElement('span');
+  dot.className = 'fly-dot';
+  document.body.appendChild(dot);
+  const x0 = from.left + from.width / 2 - 9, y0 = from.top + from.height / 2 - 9;
+  const x1 = to.left + to.width / 2 - 9, y1 = to.top + to.height / 2 - 9;
+  const lift = Math.min(160, Math.abs(y1 - y0) * 0.6 + 40);
+  dot
+    .animate(
+      [
+        { transform: `translate(${x0}px, ${y0}px) scale(1)` },
+        { transform: `translate(${(x0 + x1) / 2}px, ${Math.min(y0, y1) - lift}px) scale(1.15)`, offset: 0.45 },
+        { transform: `translate(${x1}px, ${y1}px) scale(0.5)`, opacity: 0.6 },
+      ],
+      { duration: 620, easing: 'cubic-bezier(0.45, 0, 0.25, 1)' },
+    )
+    .finished.then(() => dot.remove());
+}
 
 function openCart() {
   sheet.value = 'cart';
@@ -275,52 +324,117 @@ onUnmounted(() => off?.());
 </script>
 
 <style scoped>
-.page { padding-bottom: 6rem; }
-.hero { background: linear-gradient(135deg, #8a3b12, #b4561f); color: #fff; }
-.hero-in { display: flex; gap: 1rem; align-items: center; flex-wrap: wrap; padding-top: 1.2rem; padding-bottom: 1.2rem; }
-.logo { width: 64px; height: 64px; border-radius: 16px; background: rgba(255, 255, 255, 0.16); display: grid; place-items: center; font-size: 2.2rem; overflow: hidden; flex: none; }
-.logo img { width: 100%; height: 100%; object-fit: cover; }
-.info { flex: 1; min-width: 200px; }
-.info h1 { margin: 0 0 0.25rem; font-size: 1.6rem; }
-.meta { display: flex; gap: 0.3rem 1rem; flex-wrap: wrap; opacity: 0.92; }
-.meta a { color: #fff; text-decoration: none; }
-.hero-tools { display: flex; align-items: center; gap: 0.75rem; }
-.hero-tools :deep(.seg) { background: rgba(255, 255, 255, 0.16); }
-.hero-tools :deep(.seg button) { color: #fff; }
-.hero-tools :deep(.seg button.on) { color: var(--ink); }
-.staff { color: #fde7d6; }
-.closed { background: var(--danger); color: #fff; text-align: center; padding: 0.6rem; font-weight: 700; }
-.active-order { display: block; text-align: center; background: var(--info-soft); color: var(--info); padding: 0.6rem; font-weight: 700; text-decoration: none; }
-.sticky { position: sticky; top: 0; z-index: 10; background: rgba(247, 242, 236, 0.95); backdrop-filter: blur(8px); border-bottom: 1px solid var(--line); }
-.sticky-in { padding-top: 0.6rem; padding-bottom: 0.6rem; display: flex; flex-direction: column; gap: 0.5rem; }
-.chips { display: flex; gap: 0.4rem; overflow-x: auto; scrollbar-width: none; }
-.chips button { flex: none; border: 1px solid var(--line); background: #fff; border-radius: 999px; padding: 0.4rem 0.9rem; font: inherit; font-weight: 600; cursor: pointer; min-height: 36px; }
-.chips button.on { background: var(--ink); color: #fff; border-color: var(--ink); }
-.table-note { font-weight: 700; color: var(--brand); }
-.cat { margin-top: 1.2rem; }
+.page { padding-bottom: 7rem; }
+
+/* ---- Баш тилке: түнкү индиго, чоң аталыш, шырдак оюму ---- */
+.hero { background: var(--night); color: #fff; position: relative; overflow: hidden; padding-bottom: 1.6rem; }
+.hero-top { display: flex; justify-content: flex-end; align-items: center; gap: 0.9rem; padding-bottom: 0; }
+.hero-top :deep(.seg) { background: rgba(255, 255, 255, 0.1); }
+.hero-top :deep(.seg button) { color: #c9cce0; }
+.hero-top :deep(.seg button.on) { color: var(--ink); background: #fff; }
+.staff { color: #c9cce0; text-decoration: none; border-bottom: 1px solid rgba(255, 255, 255, 0.25); }
+.staff:hover { color: #fff; }
+.hero-in { padding-top: 1.4rem; padding-bottom: 1.2rem; text-align: center; }
+.logo { width: 72px; height: 72px; border-radius: 20px; object-fit: cover; margin: 0 auto 0.8rem; display: block; }
+.name { font-size: clamp(3rem, 15vw, 6.2rem); font-weight: 700; line-height: 0.95; letter-spacing: -0.03em; margin: 0; color: #fff; }
+.tagline { margin: 0.6rem 0 1.1rem; color: var(--saffron); font-weight: 700; font-size: 1.05rem; }
+.facts { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.5rem; font-size: 0.9rem; }
+.facts > * { background: rgba(255, 255, 255, 0.08); border-radius: 999px; padding: 0.35rem 0.8rem; color: #e3e5f2; text-decoration: none; }
+.facts a:hover { background: rgba(255, 255, 255, 0.16); }
+.open { display: inline-flex; align-items: center; gap: 0.45rem; }
+.open i { width: 8px; height: 8px; border-radius: 50%; background: #4ade80; box-shadow: 0 0 0 3px rgba(74, 222, 128, 0.25); }
+.open.shut i { background: #f87171; box-shadow: 0 0 0 3px rgba(248, 113, 113, 0.25); }
+.orn-wrap { color: var(--saffron); overflow: hidden; }
+
+.closed { background: var(--brand); color: #fff; text-align: center; padding: 0.7rem; font-weight: 700; }
+.active-order { display: flex; justify-content: center; align-items: baseline; gap: 0.7rem; background: var(--saffron); color: var(--ink); padding: 0.7rem; font-weight: 800; text-decoration: none; }
+
+/* ---- Издөө жана категориялар ---- */
+.sticky { position: sticky; top: 0; z-index: 10; background: rgba(243, 244, 248, 0.9); backdrop-filter: saturate(1.4) blur(12px); -webkit-backdrop-filter: saturate(1.4) blur(12px); border-bottom: 1px solid var(--line); }
+.sticky-in { padding-top: 0.7rem; padding-bottom: 0.7rem; display: flex; flex-direction: column; gap: 0.6rem; }
+.search { position: relative; display: block; }
+.search svg { position: absolute; left: 0.85rem; top: 50%; width: 18px; height: 18px; transform: translateY(-50%); fill: none; stroke: var(--muted); stroke-width: 2; stroke-linecap: round; }
+.search input { padding-left: 2.5rem; border-radius: 999px; min-height: 44px; background: #fff; }
+.chips { display: flex; gap: 0.45rem; overflow-x: auto; scrollbar-width: none; margin: 0 -1rem; padding: 0 1rem; }
+.chips::-webkit-scrollbar { display: none; }
+.chips button { flex: none; border: 1px solid var(--line); background: #fff; color: var(--ink); border-radius: 999px; padding: 0.45rem 1rem; font: inherit; font-weight: 700; font-size: 0.92rem; cursor: pointer; min-height: 38px; transition: background 0.2s, color 0.2s, border-color 0.2s, transform 0.12s; }
+.chips button:active { transform: scale(0.96); }
+.chips button.on { background: var(--night); color: #fff; border-color: var(--night); }
+
+/* ---- Меню ---- */
+.table-note { display: inline-block; font-weight: 800; background: var(--night); color: #fff; padding: 0.35rem 0.9rem; border-radius: 999px; }
+.cat { margin-top: 1.8rem; scroll-margin-top: 140px; }
+.cat h2 { display: flex; align-items: baseline; gap: 0.5rem; font-size: 1.3rem; margin-bottom: 0.9rem; }
+.count { font-family: var(--font-body); font-size: 0.85rem; font-weight: 700; color: var(--muted); }
 .items { display: grid; gap: 0.8rem; grid-template-columns: 1fr; }
-@media (min-width: 560px) { .items { grid-template-columns: 1fr 1fr; } }
-@media (min-width: 960px) { .items { grid-template-columns: repeat(3, 1fr); } }
-.item { display: flex; gap: 0.8rem; background: #fff; border: 1px solid var(--line); border-radius: var(--radius); padding: 0.7rem; box-shadow: var(--shadow); }
-.item.off { opacity: 0.6; }
-.pic { position: relative; width: 96px; height: 96px; flex: none; border-radius: 12px; background: var(--brand-soft); display: grid; place-items: center; font-size: 3rem; overflow: hidden; }
-.pic img { width: 100%; height: 100%; object-fit: cover; }
-.na { position: absolute; bottom: 4px; left: 4px; }
-.body { flex: 1; display: flex; flex-direction: column; min-width: 0; }
-.body h3 { margin: 0 0 0.2rem; }
-.desc { margin: 0 0 0.4rem; flex: 1; }
-.foot { display: flex; align-items: flex-end; justify-content: space-between; gap: 0.5rem; }
-.price { font-weight: 800; font-size: 1.05rem; }
+@media (min-width: 620px) { .items { grid-template-columns: 1fr 1fr; } }
+@media (min-width: 1000px) { .items { grid-template-columns: repeat(3, 1fr); gap: 1.1rem; } }
+
+.item { display: flex; gap: 0.9rem; background: var(--surface); border-radius: var(--radius); padding: 0.6rem; box-shadow: var(--shadow); border: 1px solid transparent; transition: border-color 0.25s, box-shadow 0.25s; }
+.item.incart { border-color: var(--saffron); }
+.item.off { opacity: 0.55; }
+.item.off .pic { filter: grayscale(1); }
+.pic { position: relative; width: 116px; aspect-ratio: 1; flex: none; border-radius: 12px; display: grid; place-items: center; overflow: hidden; align-self: flex-start; }
+.pic img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transform: scale(1.04); transition: opacity 0.5s, transform 0.8s var(--ease-out); }
+.pic img.in { opacity: 1; transform: none; }
+.emoji { font-size: 3.4rem; filter: drop-shadow(0 6px 8px rgba(28, 32, 56, 0.18)); }
+.tone-0 { background: radial-gradient(circle at 30% 25%, #fff2e3, #fbd9c4); }
+.tone-1 { background: radial-gradient(circle at 30% 25%, #f1faec, #cfe9c7); }
+.tone-2 { background: radial-gradient(circle at 30% 25%, #eef4ff, #cddcf6); }
+.tone-3 { background: radial-gradient(circle at 30% 25%, #fff7e0, #f6e0a8); }
+.na { position: absolute; left: 6px; bottom: 6px; background: var(--night); color: #fff; font-size: 0.72rem; font-weight: 700; padding: 0.15rem 0.5rem; border-radius: 999px; }
+.body { flex: 1; display: flex; flex-direction: column; min-width: 0; padding: 0.15rem 0.1rem 0.1rem 0; }
+.body h3 { margin: 0 0 0.25rem; font-size: 1.02rem; line-height: 1.25; }
+.desc { margin: 0 0 0.6rem; flex: 1; color: var(--muted); font-size: 0.86rem; line-height: 1.4; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.foot { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; }
+.pw { display: flex; flex-direction: column; }
+.price { font-family: var(--font-display); font-weight: 600; font-size: 1.05rem; letter-spacing: -0.01em; }
+.weight { color: var(--muted); font-size: 0.8rem; }
+
+/* На больших экранах — фото сверху */
+@media (min-width: 620px) {
+  .item { flex-direction: column; padding: 0; overflow: hidden; gap: 0; }
+  .pic { width: 100%; aspect-ratio: 4 / 3; border-radius: 0; }
+  .emoji { font-size: 4.6rem; }
+  .body { padding: 0.9rem 1rem 1rem; }
+}
+
+/* «+» баскычы жана −/+ */
+.add { width: 42px; height: 42px; border-radius: 50%; border: 0; background: var(--brand); color: #fff; display: grid; place-items: center; cursor: pointer; flex: none; transition: transform 0.15s var(--ease-spring), background 0.2s; box-shadow: 0 4px 12px rgba(198, 43, 50, 0.32); }
+.add svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2.6; stroke-linecap: round; }
+.add:hover { background: var(--brand-dark); transform: rotate(90deg); }
+.add:active { transform: scale(0.9); }
+.stepper { display: inline-flex; align-items: center; background: var(--night); color: #fff; border-radius: 999px; padding: 3px; }
+.stepper button { width: 36px; height: 36px; border-radius: 50%; border: 0; background: transparent; color: #fff; font: inherit; font-size: 1.2rem; font-weight: 700; cursor: pointer; }
+.stepper button:hover { background: rgba(255, 255, 255, 0.12); }
+.stepper b { min-width: 1.6rem; text-align: center; font-family: var(--font-display); font-weight: 600; }
+.tick { animation: bump 0.35s var(--ease-out); }
+.swap-enter-active, .swap-leave-active { transition: opacity 0.16s, transform 0.22s var(--ease-spring); }
+.swap-enter-from, .swap-leave-to { opacity: 0; transform: scale(0.6); }
+
+/* ---- Себет тилкеси ---- */
+.cart-bar { position: fixed; left: 50%; bottom: calc(1rem + env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 30; width: min(calc(100vw - 2rem), 480px); display: flex; align-items: center; gap: 0.8rem; padding: 0.55rem 1.2rem 0.55rem 0.55rem; min-height: 60px; border: 0; border-radius: 999px; background: var(--night); color: #fff; font: inherit; cursor: pointer; box-shadow: 0 14px 34px rgba(28, 32, 56, 0.38); }
+.cart-bar .cnt { width: 46px; height: 46px; border-radius: 50%; background: var(--saffron); color: var(--ink); display: grid; place-items: center; font-family: var(--font-display); font-weight: 700; font-size: 1.05rem; animation: bump 0.4s var(--ease-out); }
+.cart-bar .lbl { font-weight: 800; font-size: 1.05rem; }
+.cart-bar .sum { margin-left: auto; font-family: var(--font-display); font-weight: 600; font-size: 1.1rem; }
+.rise-enter-active { transition: transform 0.45s var(--ease-spring), opacity 0.2s; }
+.rise-leave-active { transition: transform 0.25s ease-in, opacity 0.2s; }
+.rise-enter-from, .rise-leave-to { transform: translate(-50%, 140%); opacity: 0; }
+
+/* ---- Себет жана заказ ---- */
+.lines { list-style: none; padding: 0; margin: 0 0 1rem; }
+.lines li { display: flex; align-items: center; gap: 0.7rem; padding: 0.7rem 0; border-bottom: 1px solid var(--line); }
+.em { width: 44px; height: 44px; border-radius: 12px; background: var(--saffron-soft); display: grid; place-items: center; font-size: 1.5rem; flex: none; overflow: hidden; }
+.em img { width: 100%; height: 100%; object-fit: cover; }
+.ln { flex: 1; min-width: 0; }
 .qty { display: inline-flex; align-items: center; gap: 0.5rem; }
 .qty b { min-width: 1.2rem; text-align: center; }
-.cart-fab { position: fixed; left: 50%; bottom: calc(1rem + env(safe-area-inset-bottom)); transform: translateX(-50%); border-radius: 999px; box-shadow: 0 10px 30px rgba(138, 59, 18, 0.4); z-index: 30; width: min(92vw, 460px); }
-.lines { list-style: none; padding: 0; margin: 0 0 1rem; }
-.lines li { display: flex; align-items: center; gap: 0.6rem; padding: 0.6rem 0; border-bottom: 1px solid var(--line); }
-.em { font-size: 1.6rem; }
-.ln { flex: 1; min-width: 0; }
-.total { font-size: 1.15rem; padding: 0.6rem 0; }
-.radio { display: flex; align-items: center; gap: 0.5rem; padding: 0.55rem 0.7rem; border: 1px solid var(--line); border-radius: 10px; cursor: pointer; }
-.qrbox { display: flex; gap: 1rem; align-items: center; background: #fbf8f5; border-radius: 12px; padding: 0.8rem; }
+.total { font-size: 1.15rem; padding: 0.7rem 0; }
+.total b { font-family: var(--font-display); font-weight: 600; }
+.radio { display: flex; align-items: center; gap: 0.6rem; padding: 0.7rem 0.8rem; border: 1px solid var(--line); border-radius: 12px; cursor: pointer; transition: border-color 0.2s, background 0.2s; }
+.radio:has(input:checked) { border-color: var(--night); background: #f7f8fb; }
+.radio input { accent-color: var(--brand); }
+.qrbox { display: flex; gap: 1rem; align-items: center; background: #f7f8fb; border-radius: 12px; padding: 0.8rem; }
 .qrbox img { width: 140px; height: 140px; border-radius: 8px; background: #fff; }
-.demo-note { margin-top: 2rem; text-align: center; }
+.demo-note { margin-top: 2.5rem; text-align: center; }
 </style>

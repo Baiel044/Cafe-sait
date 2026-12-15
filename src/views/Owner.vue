@@ -153,7 +153,7 @@ import ChartBox from '../components/owner/ChartBox.vue';
 
 const methodIcon = { cash: '💵', card: '💳', qr: '📱' };
 const statuses = ['accepted', 'cooking', 'ready', 'served', 'paid', 'cancelled', 'refunded'];
-const PALETTE = ['#8a3b12', '#d17a2e', '#2f7d6d', '#5b6bbf', '#b3477d', '#a58a2a', '#4f8fbf', '#7d5a50'];
+const PALETTE = ['#c62b32', '#f2b035', '#1c2038', '#1f7a55', '#5b6bbf', '#e07a3c', '#7b84a8', '#9a6200'];
 
 const tab = ref('dashboard');
 const period = ref('day');
@@ -193,7 +193,7 @@ const mainChart = computed(() => {
     const rows = rep.value.by_hour.filter((h, i, a) => h.total || a.slice(0, i).some((x) => x.total) && a.slice(i).some((x) => x.total) || (h.hour >= 8 && h.hour <= 23));
     return {
       type: 'bar',
-      data: { labels: rows.map((h) => String(h.hour).padStart(2, '0') + ':00'), datasets: [{ label: t('turnover'), data: rows.map((h) => h.total), backgroundColor: '#8a3b12', borderRadius: 4 }] },
+      data: { labels: rows.map((h) => String(h.hour).padStart(2, '0') + ':00'), datasets: [{ label: t('turnover'), data: rows.map((h) => h.total), backgroundColor: '#1c2038', borderRadius: 6 }] },
       options: { plugins: { legend: { display: false }, tooltip: { callbacks: { label: (c) => money(c.raw) } } }, scales: { y: { beginAtZero: true } } },
     };
   }
@@ -203,7 +203,7 @@ const lineCfg = (days) => ({
   type: 'line',
   data: {
     labels: days.map((d) => d.date.slice(5).split('-').reverse().join('.')),
-    datasets: [{ label: t('turnover'), data: days.map((d) => d.total), borderColor: '#8a3b12', backgroundColor: 'rgba(138,59,18,0.12)', fill: true, tension: 0.3, pointRadius: 3 }],
+    datasets: [{ label: t('turnover'), data: days.map((d) => d.total), borderColor: '#c62b32', backgroundColor: 'rgba(198,43,50,0.1)', fill: true, tension: 0.3, pointRadius: 3 }],
   },
   options: { plugins: { legend: { display: false }, tooltip: { callbacks: { label: (c) => money(c.raw) } } }, scales: { y: { beginAtZero: true } } },
 });
@@ -214,7 +214,7 @@ const catChart = computed(() => ({
 }));
 const topChart = computed(() => ({
   type: 'bar',
-  data: { labels: rep.value?.top_items.map((r) => r.name) || [], datasets: [{ label: t('qty'), data: rep.value?.top_items.map((r) => r.quantity) || [], backgroundColor: '#d17a2e', borderRadius: 4 }] },
+  data: { labels: rep.value?.top_items.map((r) => r.name) || [], datasets: [{ label: t('qty'), data: rep.value?.top_items.map((r) => r.quantity) || [], backgroundColor: '#f2b035', borderRadius: 6 }] },
   options: { indexAxis: 'y', plugins: { legend: { display: false } }, scales: { x: { beginAtZero: true } } },
 }));
 
@@ -363,8 +363,8 @@ onUnmounted(() => off?.());
 .kpis { display: grid; gap: 1rem; grid-template-columns: 1fr; margin-top: 0.75rem; }
 @media (min-width: 720px) { .kpis { grid-template-columns: repeat(3, 1fr); } }
 .kpi { display: flex; flex-direction: column; gap: 0.2rem; }
-.lbl { font-size: 0.8rem; text-transform: uppercase; color: var(--muted); font-weight: 700; letter-spacing: 0.03em; }
-.val { font-size: 2rem; font-weight: 800; }
+.lbl { font-size: 0.88rem; color: var(--muted); font-weight: 700; }
+.val { font-family: var(--font-display); font-size: 1.9rem; font-weight: 600; letter-spacing: -0.02em; }
 .delta { font-weight: 700; color: var(--muted); }
 .delta.up { color: var(--ok); }
 .delta.down { color: var(--danger); }
