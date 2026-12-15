@@ -8,6 +8,45 @@ export const DEMO_USERS = [
   { name: 'Нурлан (ашпозчу)', login: 'cook', password: 'cook123', role: 'cook' },
 ];
 
+export const DB_VERSION = 2;
+
+const menuItemFrom = (i, id = i.id) => ({
+  id,
+  category_id: i.category_id,
+  name: i.name,
+  description: i.description || '',
+  price: i.price,
+  image_url: null,
+  emoji: i.emoji || '🍽️',
+  weight: i.weight || '',
+  is_available: true,
+  is_archived: false,
+});
+
+/**
+ * Браузерде мурунку версиядан калган демо базаны жаңыртат. Өзгөрсө true кайтарат.
+ * v2: «Байэл» аталышы; жаңы тамактар; төлөм акырында (мурун төлөнгөн заказдар — 'paid').
+ */
+export function migrateDb(db, menu = menuJson) {
+  if ((db.version || 1) >= DB_VERSION) return false;
+  if (db.settings?.name === 'Ала-Тоо Кафе') {
+    db.settings.name = menu.settings.name;
+    if (typeof db.settings.payment_qr_text === 'string')
+      db.settings.payment_qr_text = db.settings.payment_qr_text.replace('Ала-Тоо Кафе', menu.settings.name);
+  }
+  const names = new Set(db.menu_items.map((i) => i.name));
+  const cats = new Set(db.categories.map((c) => c.id));
+  for (const i of menu.items) {
+    if (names.has(i.name) || !cats.has(i.category_id)) continue;
+    db.seq.menu_items = Math.max(db.seq.menu_items, ...db.menu_items.map((x) => x.id)) + 1;
+    db.menu_items.push(menuItemFrom(i, db.seq.menu_items));
+  }
+  // Эски жолдо 'paid','cooking','ready','served' заказдар төлөнүп бүткөн — эми алардын акыркы статусу 'paid'
+  for (const o of db.orders) if (['cooking', 'ready', 'served'].includes(o.status) && o.paid_at) o.status = 'paid';
+  db.version = DB_VERSION;
+  return true;
+}
+
 export async function createInitialDb(now = Date.now(), menu = menuJson) {
   const users = [];
   let id = 1;
@@ -28,25 +67,14 @@ export async function createInitialDb(now = Date.now(), menu = menuJson) {
     sort_order: c.sort_order,
     is_active: true,
   }));
-  const menu_items = menu.items.map((i) => ({
-    id: i.id,
-    category_id: i.category_id,
-    name: i.name,
-    description: i.description || '',
-    price: i.price,
-    image_url: null,
-    emoji: i.emoji || '🍽️',
-    weight: i.weight || '',
-    is_available: true,
-    is_archived: false,
-  }));
+  const menu_items = menu.items.map((i) => menuItemFrom(i));
   const tables = Array.from({ length: 10 }, (_, k) => ({
     id: k + 1,
     number: k + 1,
     qr_token: randomToken(6),
   }));
   return {
-    version: 1,
+    version: DB_VERSION,
     settings: {
       ...menu.settings,
       accepting_orders: true,

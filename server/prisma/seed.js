@@ -61,22 +61,30 @@ export async function seed(db = prisma, { withMenu = true } = {}) {
     });
   }
   if (withMenu) {
-    for (const c of menu.categories) {
-      const cat = await db.category.create({
-        data: { name_ky: c.name.ky, name_ru: c.name.ru, sort_order: c.sort_order },
-      });
-      const items = menu.items.filter((i) => i.category_id === c.id);
-      await db.menuItem.createMany({
-        data: items.map((i) => ({
-          category_id: cat.id,
-          name: i.name,
-          description: i.description,
-          weight: i.weight,
-          price: i.price.toFixed(2),
-          emoji: i.emoji,
-        })),
-      });
-    }
+    // id'лер menu.json'догудай (демо жана сервер бирдей), андан кийин sequence'тер оңдолот
+    await db.category.createMany({
+      data: menu.categories.map((c) => ({
+        id: c.id,
+        name_ky: c.name.ky,
+        name_ru: c.name.ru,
+        sort_order: c.sort_order,
+      })),
+    });
+    await db.menuItem.createMany({
+      data: menu.items.map((i) => ({
+        id: i.id,
+        category_id: i.category_id,
+        name: i.name,
+        description: i.description,
+        weight: i.weight,
+        price: i.price.toFixed(2),
+        emoji: i.emoji,
+      })),
+    });
+    for (const t of ['categories', 'menu_items'])
+      await db.$executeRawUnsafe(
+        `SELECT setval(pg_get_serial_sequence('${t}', 'id'), (SELECT MAX(id) FROM ${t}))`,
+      );
   }
   await db.cafeTable.createMany({
     data: Array.from({ length: 10 }, (_, k) => ({

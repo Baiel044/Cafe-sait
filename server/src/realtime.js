@@ -1,6 +1,6 @@
 // Socket.IO: бөлмөлөр боюнча билдирүүлөр.
-//   order:new    → касса (жана ээси)
-//   order:paid   → кухня, касса
+//   order:new    → касса, кухня (жана ээси) — заказ ошол замат кухняга кетет
+//   order:paid   → касса, ээси
 //   order:status → касса, кухня жана ошол заказдын кардары (order:<id> бөлмөсү)
 //   menu:updated → баарына (кардар сайты менюну кайра жүктөйт)
 import { Server } from 'socket.io';
@@ -43,10 +43,10 @@ export function createRealtime(httpServer, { corsOrigin }) {
     emit(event, data) {
       switch (event) {
         case 'order:new':
-          io.to(['cashier', 'owner']).emit(event, data);
+          io.to(['cashier', 'kitchen', 'owner']).emit(event, data);
           break;
         case 'order:paid':
-          io.to(['kitchen', 'cashier', 'owner']).emit(event, data);
+          io.to(['cashier', 'owner']).emit(event, data);
           break;
         case 'order:status':
           io.to(['cashier', 'kitchen', 'owner', 'order:' + data.id]).emit(event, data);

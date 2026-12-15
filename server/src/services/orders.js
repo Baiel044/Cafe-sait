@@ -133,7 +133,8 @@ export async function payOrder(user, id, { method, received_amount }, bus) {
     const shift = await openShiftOf(user.id, tx);
     if (!shift) throw new ApiError(409, 'shift_not_open');
     const o = await findOrder(id, tx);
-    if (o.status !== 'accepted') throw new ApiError(409, 'order_not_payable');
+    // Төлөм акырында: тамак берилгенден кийин гана
+    if (o.status !== 'served') throw new ApiError(409, 'order_not_payable');
     const total = num(o.total_amount);
     let received = total;
     let change = 0;
@@ -167,7 +168,7 @@ export async function payOrder(user, id, { method, received_amount }, bus) {
     await transition(
       tx,
       o.id,
-      'accepted',
+      'served',
       'paid',
       { payment_method: method, paid_at: now, receipt_number: receiptNumber },
       'order_not_payable',
@@ -191,7 +192,7 @@ export async function cancelOrder(user, id, reason, bus) {
     await transition(
       tx,
       o.id,
-      'accepted',
+      ['accepted', 'cooking', 'ready', 'served'],
       'cancelled',
       {
         cancel_reason: reason,
@@ -216,14 +217,7 @@ export async function refundOrder(user, id, reason, bus) {
   const o = await prisma.$transaction(async (tx) => {
     const o = await findOrder(id, tx);
     const payment = await tx.payment.findUnique({ where: { order_id: o.id } });
-    await transition(
-      tx,
-      o.id,
-      ['paid', 'cooking', 'ready', 'served'],
-      'refunded',
-      {},
-      'order_not_refundable',
-    );
+    await transition(tx, o.id, 'paid', 'refunded', {}, 'order_not_refundable');
     const openShift = await tx.shift.findFirst({
       where: { closed_at: null },
       orderBy: { opened_at: 'desc' },
@@ -249,7 +243,7 @@ export async function refundOrder(user, id, reason, bus) {
 }
 
 const RULES = {
-  cook: { paid: ['cooking', 'ready'], cooking: ['ready'] },
+  cook: { accepted: ['cooking', 'ready'], cooking: ['ready'] },
   cashier: { ready: ['served'] },
 };
 

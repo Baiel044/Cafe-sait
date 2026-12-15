@@ -32,18 +32,19 @@
         </section>
 
         <div class="cols">
+          <!-- 1. Жаңы жана кухняда даярдалып жаткан заказдар -->
           <section class="col">
-            <h2>🕒 {{ t('waiting') }} <span class="badge b-accepted">{{ waiting.length }}</span></h2>
-            <p v-if="!waiting.length" class="empty">{{ t('noOrders') }}</p>
-            <article v-for="o in waiting" :key="o.id" class="ocard card" :class="{ flash: fresh.has(o.id) }">
+            <h2>🔥 {{ t('inKitchen') }} <span class="badge b-cooking">{{ cooking.length }}</span></h2>
+            <p v-if="!cooking.length" class="empty">{{ t('noOrders') }}</p>
+            <article v-for="o in cooking" :key="o.id" class="ocard card" :class="{ flash: fresh.has(o.id) }">
               <header class="row">
                 <b class="no">№{{ o.order_number }}</b>
-                <span class="badge" :class="o.type === 'dine_in' ? 'b-paid' : 'b-cooking'">{{ o.type === 'dine_in' ? t('tableNo') + o.table_number : t('takeaway') }}</span>
+                <span class="badge" :class="'b-' + o.status">{{ t(o.status === 'accepted' ? 'st_new' : 'st_' + o.status) }}</span>
                 <div class="spacer"></div>
                 <span class="small muted">{{ formatTime(o.created_at) }}</span>
               </header>
               <div class="small muted">
-                {{ o.source === 'cashier' ? t('walkIn') : `${o.customer_name} · ${o.customer_phone}` }} · {{ methodIcon[o.payment_method] }} {{ t(o.payment_method) }}
+                {{ where(o) }} · {{ o.source === 'cashier' ? t('walkIn') : `${o.customer_name} · ${o.customer_phone}` }}
               </div>
               <OrderItems :items="o.items" />
               <p v-if="o.comment" class="comment">💬 {{ o.comment }}</p>
@@ -51,38 +52,47 @@
                 <b class="sum num">{{ formatSom(o.total_amount) }}</b>
                 <div class="spacer"></div>
                 <button class="btn btn-danger btn-sm" @click="startCancel(o)">{{ t('cancel') }}</button>
-                <button class="btn btn-ok" @click="startPay(o)">{{ t('pay') }}</button>
               </footer>
             </article>
           </section>
 
-          <section class="col">
-            <h2>🔥 {{ t('inKitchen') }} <span class="badge b-cooking">{{ cooking.length }}</span></h2>
-            <p v-if="!cooking.length" class="empty">{{ t('noOrders') }}</p>
-            <article v-for="o in cooking" :key="o.id" class="ocard card slim">
-              <header class="row">
-                <b class="no">№{{ o.order_number }}</b>
-                <span class="badge" :class="'b-' + o.status">{{ t('st_' + o.status) }}</span>
-                <div class="spacer"></div>
-                <span class="small muted">{{ o.type === 'dine_in' ? t('tableNo') + o.table_number : t('takeaway') }}</span>
-              </header>
-              <OrderItems :items="o.items" :show-price="false" />
-              <footer class="row"><div class="spacer" /><button class="btn btn-sm" @click="reprint(o)">🖨 {{ t('reprint') }}</button></footer>
-            </article>
-          </section>
-
+          <!-- 2. Даяр — кардарга берүү -->
           <section class="col">
             <h2>✅ {{ t('readyToServe') }} <span class="badge b-ready">{{ ready.length }}</span></h2>
             <p v-if="!ready.length" class="empty">{{ t('noOrders') }}</p>
             <article v-for="o in ready" :key="o.id" class="ocard card ready">
               <header class="row">
                 <b class="no">№{{ o.order_number }}</b>
-                <span class="small">{{ o.type === 'dine_in' ? t('tableNo') + o.table_number : t('takeaway') }}</span>
+                <span class="small">{{ where(o) }}</span>
                 <div class="spacer"></div>
                 <span class="small muted">{{ o.customer_name }}</span>
               </header>
               <OrderItems :items="o.items" :show-price="false" />
               <button class="btn btn-ok btn-block" @click="serve(o)">{{ t('markServed') }}</button>
+            </article>
+          </section>
+
+          <!-- 3. Берилди — төлөм күтүүдө (төлөм акырында) -->
+          <section class="col">
+            <h2>💰 {{ t('waiting') }} <span class="badge b-accepted">{{ waiting.length }}</span></h2>
+            <p v-if="!waiting.length" class="empty">{{ t('noOrders') }}</p>
+            <article v-for="o in waiting" :key="o.id" class="ocard card">
+              <header class="row">
+                <b class="no">№{{ o.order_number }}</b>
+                <span class="badge" :class="o.type === 'dine_in' ? 'b-paid' : 'b-cooking'">{{ where(o) }}</span>
+                <div class="spacer"></div>
+                <span class="small muted">{{ formatTime(o.created_at) }}</span>
+              </header>
+              <div class="small muted">
+                {{ o.source === 'cashier' ? t('walkIn') : `${o.customer_name} · ${o.customer_phone}` }} · {{ methodIcon[o.payment_method] }} {{ t(o.payment_method) }}
+              </div>
+              <OrderItems :items="o.items" />
+              <footer class="row">
+                <b class="sum num">{{ formatSom(o.total_amount) }}</b>
+                <div class="spacer"></div>
+                <button class="btn btn-danger btn-sm" @click="startCancel(o)">{{ t('cancel') }}</button>
+                <button class="btn btn-ok" @click="startPay(o)">{{ t('pay') }}</button>
+              </footer>
             </article>
 
             <details class="hist">
@@ -243,11 +253,12 @@ const printerWidth = ref(localStorage.getItem('cafe-printer-width') || '80');
 watch(printerWidth, (v) => localStorage.setItem('cafe-printer-width', v));
 
 const byTime = (a, b) => a.created_at - b.created_at;
-const waiting = computed(() => orders.value.filter((o) => o.status === 'accepted').sort(byTime));
-const cooking = computed(() => orders.value.filter((o) => ['paid', 'cooking'].includes(o.status)).sort(byTime));
+const where = (o) => (o.type === 'dine_in' ? t('tableNo') + o.table_number : t('takeaway'));
+const cooking = computed(() => orders.value.filter((o) => ['accepted', 'cooking'].includes(o.status)).sort(byTime));
 const ready = computed(() => orders.value.filter((o) => o.status === 'ready').sort(byTime));
+const waiting = computed(() => orders.value.filter((o) => o.status === 'served').sort(byTime));
 const history = computed(() =>
-  orders.value.filter((o) => ['served', 'cancelled', 'refunded'].includes(o.status)).sort((a, b) => b.updated_at - a.updated_at),
+  orders.value.filter((o) => ['paid', 'cancelled', 'refunded'].includes(o.status)).sort((a, b) => b.updated_at - a.updated_at),
 );
 const changeDue = computed(() => (current.value ? sub(received.value || 0, current.value.total_amount) : 0));
 const quickCash = computed(() => {
@@ -261,7 +272,7 @@ async function load() {
   try {
     const today = dayKey(Date.now());
     const [active, todays, sh] = await Promise.all([
-      api.listOrders({ status: 'accepted,paid,cooking,ready' }),
+      api.listOrders({ status: 'accepted,cooking,ready,served' }),
       api.listOrders({ date: today }),
       api.currentShift(),
     ]);
@@ -307,7 +318,7 @@ async function doPay() {
   busy.value = true;
   try {
     await api.payOrder(current.value.id, { method: payMethod.value, received_amount: payMethod.value === 'cash' ? Number(received.value) : undefined });
-    // «Төлөндү» → чек түзүлөт, басылат жана заказ кухняга кетет
+    // «Төлөндү» — заказдын акыркы кадамы: чек түзүлөт жана басылат
     receipt.value = await api.getReceipt(current.value.id);
     modal.value = 'receipt';
     printReceipt(receipt.value, Number(printerWidth.value));
@@ -391,7 +402,9 @@ async function doManual() {
     });
     modal.value = null;
     await load();
-    startPay(orders.value.find((x) => x.id === o.id));
+    // Кассадан түзүлгөн заказ да ошол замат кухняга кетет; төлөм тамак берилгенден кийин
+    fresh.add(o.id);
+    setTimeout(() => fresh.delete(o.id), 15000);
   } catch (e) {
     toastError(e);
   }

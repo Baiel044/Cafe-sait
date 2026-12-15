@@ -24,6 +24,14 @@ const openShift = (cash = 0) =>
     .set(auth(tok.cashier))
     .send({ opening_cash: cash });
 const pay = (id, body) => http.post(`${API}/orders/${id}/pay`).set(auth(tok.cashier)).send(body);
+const setSt = (id, role, status) =>
+  http.patch(`${API}/orders/${id}/status`).set(auth(tok[role])).send({ status });
+// Кухня даярдайт, кассир берет — андан кийин гана төлөм
+async function serve(id) {
+  await setSt(id, 'cook', 'cooking').expect(200);
+  await setSt(id, 'cook', 'ready').expect(200);
+  await setSt(id, 'cashier', 'served').expect(200);
+}
 
 describe('кирүү жана ролдор', () => {
   test('туура эмес сырсөз — 401, бөгөттөлгөн — 403', async () => {
@@ -100,12 +108,26 @@ describe('заказдын жолу', () => {
     expect(res.body.table_number).toBe(7);
   });
 
-  test('толук жол: төлөм → чек → кухня (баасыз) → даяр → берилди', async () => {
+  test('толук жол: кабыл алынды → кухня (баасыз) → даяр → берилди → төлөм → чек', async () => {
     const o = (await create()).body;
-    expect((await pay(o.id, { method: 'cash', received_amount: 1000 })).body.error).toBe(
-      'shift_not_open',
+    // заказ ошол замат кухняда көрүнөт, баасыз
+    const kitchen = await http.get(API + '/orders?status=accepted,cooking').set(auth(tok.cook));
+    expect(kitchen.body).toHaveLength(1);
+    expect(JSON.stringify(kitchen.body)).not.toMatch(
+      /total_amount|unit_price|line_total|customer_phone/,
     );
+    expect((await pay(o.id, { method: 'card' })).body.error).toBe('shift_not_open');
     await openShift(500).expect(201);
+    // берилгенге чейин төлөнбөйт
+    expect((await pay(o.id, { method: 'card' })).body.error).toBe('order_not_payable');
+
+    expect((await setSt(o.id, 'cashier', 'cooking')).body.error).toBe('invalid_status_transition');
+    await setSt(o.id, 'cook', 'cooking').expect(200);
+    await setSt(o.id, 'cook', 'ready').expect(200);
+    expect((await setSt(o.id, 'cook', 'served')).status).toBe(409);
+    expect((await pay(o.id, { method: 'card' })).body.error).toBe('order_not_payable');
+    await setSt(o.id, 'cashier', 'served').expect(200);
+
     expect((await pay(o.id, { method: 'cash', received_amount: 100 })).body.error).toBe(
       'insufficient_cash',
     );
@@ -118,27 +140,14 @@ describe('заказдын жолу', () => {
     // экинчи жолу төлөнбөйт
     expect((await pay(o.id, { method: 'card' })).body.error).toBe('order_not_payable');
 
-    const kitchen = await http.get(API + '/orders?status=paid,cooking').set(auth(tok.cook));
-    expect(kitchen.body).toHaveLength(1);
-    expect(JSON.stringify(kitchen.body)).not.toMatch(
-      /total_amount|unit_price|line_total|customer_phone/,
-    );
-
-    const st = (role, status) =>
-      http.patch(`${API}/orders/${o.id}/status`).set(auth(tok[role])).send({ status });
-    expect((await st('cashier', 'cooking')).body.error).toBe('invalid_status_transition');
-    await st('cook', 'cooking').expect(200);
-    await st('cook', 'ready').expect(200);
-    expect((await st('cook', 'served')).status).toBe(409);
-    await st('cashier', 'served').expect(200);
     const status = await http.get(`${API}/orders/${o.id}/status`);
-    expect(status.body.status).toBe('served');
+    expect(status.body.status).toBe('paid');
     expect(status.body.status_history.map((h) => h.status)).toEqual([
       'accepted',
-      'paid',
       'cooking',
       'ready',
       'served',
+      'paid',
     ]);
 
     const rc = await http.get(`${API}/receipts/${o.id}`).set(auth(tok.cashier));
@@ -155,6 +164,7 @@ describe('заказдын жолу', () => {
   test('бир заказды эки жолу бир убакта төлөө мүмкүн эмес', async () => {
     await openShift();
     const o = (await create()).body;
+    await serve(o.id);
     const rs = await Promise.all([
       pay(o.id, { method: 'card' }),
       pay(o.id, { method: 'card' }),
@@ -168,6 +178,7 @@ describe('заказдын жолу', () => {
     await openShift();
     const ids = [];
     for (let i = 0; i < 6; i++) ids.push((await create()).body.id);
+    for (const id of ids) await serve(id);
     const [close, ...pays] = await Promise.all([
       http
         .post(API + '/shifts/close')
@@ -196,6 +207,15 @@ describe('заказдын жолу', () => {
       .send({ reason: 'Кардар келген жок' })
       .expect(200);
     const b = (await create()).body;
+    expect(
+      (
+        await http
+          .post(`${API}/orders/${b.id}/refund`)
+          .set(auth(tok.owner))
+          .send({ reason: 'Муздак' })
+      ).body.error,
+    ).toBe('order_not_refundable');
+    await serve(b.id);
     await pay(b.id, { method: 'card' }).expect(200);
     expect(
       (
@@ -264,8 +284,10 @@ describe('смена жана отчеттор', () => {
     for (const m of ['cash', 'card', 'qr'])
       ids.push([(await create(orderBody({ payment_method: m }))).body.id, m]);
     const x = (await create()).body;
-    for (const [id, m] of ids)
+    for (const [id, m] of ids) {
+      await serve(id);
       await pay(id, { method: m, received_amount: m === 'cash' ? 700 : undefined }).expect(200);
+    }
     await http
       .post(`${API}/orders/${x.id}/cancel`)
       .set(auth(tok.cashier))
@@ -317,6 +339,8 @@ describe('смена жана отчеттор', () => {
     await openShift();
     const a = (await create()).body;
     const b = (await create()).body;
+    await serve(a.id);
+    await serve(b.id);
     await pay(a.id, { method: 'card' });
     await pay(b.id, { method: 'card' });
     await http
