@@ -1,9 +1,13 @@
+# syntax=docker/dockerfile:1
 # Фронтенд (http режими) + Nginx
-FROM node:20-bookworm-slim AS build
+ARG NODE_IMAGE=node:20-bookworm-slim
+FROM ${NODE_IMAGE} AS build
 WORKDIR /app
 COPY package.json package-lock.json ./
 COPY server/package.json server/package.json
-RUN npm ci --include-workspace-root --workspaces=false
+RUN --mount=type=secret,id=extra_ca,required=false \
+    if [ -f /run/secrets/extra_ca ]; then export NODE_EXTRA_CA_CERTS=/run/secrets/extra_ca; fi; \
+    npm ci --workspaces=false
 COPY . .
 RUN npm run build:http
 

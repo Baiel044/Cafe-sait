@@ -152,26 +152,62 @@ npm run test:server
 миграцияларды өзү колдонот жана таблицаларды тазалайт — база аты `_test` менен бүтпөсө иштебейт.
 GitHub Actions (`.github/workflows/ci.yml`) PostgreSQL сервиси менен lint, эки тест топтомун жана эки билдди өткөрөт.
 
-### Өндүрүшкө жайгаштыруу (VPS, Ubuntu)
+### Өндүрүшкө жайгаштыруу (VPS, Ubuntu 22.04/24.04)
 
-**Docker Compose** (сунушталат): PostgreSQL, сервер, Nginx + фронтенд жана күнүмдүк резервдик көчүрмө (14 күн).
+Талаптар: 1 vCPU / 1–2 ГБ RAM / 20 ГБ диск, домен (HTTPS үчүн; DNS A-жазуусу VPS'тин IP'сине).
 
 ```bash
-cp deploy/.env.production.example .env
+git clone https://github.com/Baiel044/Cafe-sait.git /opt/cafe
 ```
 
 ```bash
-docker compose up -d --build
+cd /opt/cafe && sudo bash deploy/install.sh
 ```
 
-`.env` ичинде `POSTGRES_PASSWORD`, `JWT_SECRET` (`openssl rand -hex 32`), `PUBLIC_URL` жана `SEED_*_PASSWORD` толтуруңуз.
-HTTPS үчүн сырттан Let's Encrypt (`certbot --nginx`) же Caddy/Traefik коюңуз; `deploy/nginx.conf` WebSocket'ти өткөрөт.
+Скрипт эмне кылат:
+- Docker орнотот;
+- доменди сурайт;
+- `.env` файлын кокус сырсөздөр менен түзөт (`chmod 600`) жана баштапкы аккаунттардын сырсөздөрүн экранга чыгарат;
+- ufw'де 22/80/443-порттордун гана ачат;
+- стекти иштетет.
 
-**PM2** варианты: `server/ecosystem.config.cjs`, Nginx үчүн `deploy/nginx.conf` (`proxy_pass` дарегин `127.0.0.1:3000` кылыңыз),
-резервдик көчүрмө үчүн `deploy/backup.sh` cron менен.
+Домен берилсе, Caddy Let's Encrypt сертификатын өзү алып, өзү жаңылайт (`--profile https`).
+
+Стек (`docker-compose.yml`):
+
+| Сервис | Милдети |
+|---|---|
+| `db` | PostgreSQL 16 (`pgdata` томунда) |
+| `server` | Node.js API + Socket.IO; ар бир иштетүүдө `migrate deploy`, биринчи иштетүүдө гана seed |
+| `web` | Nginx: Vue фронтенди, `/api`, `/socket.io` (WebSocket), `/uploads` серверге |
+| `backup` | күн сайын 03:30да (Бишкек) `pg_dump` → `./backups`, 14 күн сакталат |
+| `caddy` | `--profile https` менен гана: HTTPS жана Let's Encrypt |
+
+Күнүмдүк иштер:
+
+```bash
+git pull && sudo docker compose --profile https up -d --build
+```
+
+```bash
+sudo docker compose logs -f server
+```
+
+```bash
+sudo docker compose exec backup sh /backup.sh
+```
+
+```bash
+gunzip -c backups/cafe-YYYYMMDD-HHMM.sql.gz | sudo docker compose exec -T db psql -U cafe -d cafe
+```
+
+Жогорудагылар: жаңыртуу (домен жок болсо `--profile https` кошулбайт), логдор, кол менен резерв түзүү жана резервден калыбына келтирүү (бош базага).
+
+**PM2** варианты (Docker'сиз): `server/ecosystem.config.cjs`, `deploy/nginx.conf` (`proxy_pass` дарегин `127.0.0.1:3000` кылыңыз)
+жана cron менен `deploy/backup.sh`.
 
 > Socket.IO бир процессте иштейт; бир нече инстанс керек болсо `@socket.io/redis-adapter` кошуу керек.
-> ТТдагы жүктөм (50 кардар бир убакта, күнүнө 1000 заказ) үчүн бир процесс жетиштүү.
+> ТТдагы жүктөм (бир убакта 50 кардар, күнүнө 1000 заказ) үчүн бир процесс жетиштүү.
 
 ## Кийинки кадамдар (2-этап)
 

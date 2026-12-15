@@ -41,19 +41,42 @@ services:
     ports:
       - '${HTTP_PORT:-80}:80'
 
-  # Күн сайын резервдик көчүрмө, 14 күн сакталат
+  # Күн сайын 03:30да резервдик көчүрмө (./backups), 14 күн сакталат.
+  # Кол менен: docker compose exec backup sh /backup.sh
   backup:
     image: postgres:16-alpine
     restart: unless-stopped
     depends_on: [db]
     environment:
       PGPASSWORD: ${POSTGRES_PASSWORD}
+      PGHOST: db
       TZ: Asia/Bishkek
+      BACKUP_AT: ${BACKUP_AT:-03:30}
     volumes:
       - ./backups:/backups
       - ./deploy/backup.sh:/backup.sh:ro
-    entrypoint: ['sh', '-c', 'while true; do PGHOST=db sh /backup.sh; sleep 86400; done']
+      - ./deploy/backup-loop.sh:/backup-loop.sh:ro
+    entrypoint: ['sh', '/backup-loop.sh']
+
+  # HTTPS (Let's Encrypt): docker compose --profile https up -d
+  # Бул учурда .env ичинде HTTP_PORT=127.0.0.1:8080 коюңуз (web сыртка ачылбайт).
+  caddy:
+    image: caddy:2-alpine
+    profiles: [https]
+    restart: unless-stopped
+    depends_on: [web]
+    environment:
+      DOMAIN: ${DOMAIN:-localhost}
+    ports:
+      - '80:80'
+      - '443:443'
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
 
 volumes:
   pgdata:
   storage:
+  caddy_data:
+  caddy_config:
