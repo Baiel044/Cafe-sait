@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia';
 import { api, setToken } from '../api/index.js';
 
+
 // Токен sessionStorage'да: ар бир өтмөктө ар башка кызматкер кире алат (касса, кухня…)
 const KEY = 'cafe-auth';
 

@@ -249,6 +249,7 @@ async function loadReports() {
 async function exportXlsx() {
   const r = range.value;
   try {
+    if (api.exportReport) return await api.exportReport(from.value, to.value, 'xlsx', locale.value);
     await downloadXlsx(`report_${from.value}_${to.value}.xlsx`, [
       {
         name: 'Жыйынтык',
@@ -285,7 +286,14 @@ async function exportXlsx() {
   }
 }
 
-function exportPdf() {
+async function exportPdf() {
+  if (api.exportReport) {
+    try {
+      return await api.exportReport(from.value, to.value, 'pdf', locale.value);
+    } catch (e) {
+      return toastError(e);
+    }
+  }
   const r = range.value;
   const row = (a, b) => `<tr><td>${esc(a)}</td><td class="r">${esc(b)}</td></tr>`;
   const html = `
@@ -318,7 +326,7 @@ async function loadShifts() {
 
 async function demo() {
   try {
-    await api.generateDemoHistory(45);
+    await api.generateDemoHistory();
     toast('✓ ' + t('demoData'));
     refresh();
   } catch (e) {

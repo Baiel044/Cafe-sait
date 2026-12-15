@@ -92,6 +92,7 @@ onMounted(async () => {
       setTimeout(() => fresh.delete(d.id), 10000);
     }),
     realtime.on('order:status', load),
+    realtime.on('sync', load),
     realtime.on('menu:updated', async () => {
       try {
         alertMin.value = (await api.settings()).kitchen_alert_minutes || 15;

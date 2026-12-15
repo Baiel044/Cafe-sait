@@ -33,12 +33,18 @@ export const cashierOrderSchema = z
     type: z.enum(['dine_in', 'takeaway']),
     table_number: z.number().int().positive().nullable().optional(),
     customer_name: z.string().trim().max(60).optional().default(''),
-    customer_phone: z.union([phone, z.literal('')]).optional().default(''),
+    customer_phone: z
+      .union([phone, z.literal('')])
+      .optional()
+      .default(''),
     comment: z.string().trim().max(300).optional().default(''),
     payment_method: z.enum(['cash', 'card', 'qr']).optional().default('cash'),
     items: z.array(orderItemSchema).min(1).max(50),
   })
-  .refine((o) => o.type !== 'dine_in' || o.table_number, { message: 'table', path: ['table_number'] });
+  .refine((o) => o.type !== 'dine_in' || o.table_number, {
+    message: 'table',
+    path: ['table_number'],
+  });
 
 export const paySchema = z.object({
   method: z.enum(['cash', 'card', 'qr']),
@@ -64,7 +70,7 @@ export const menuItemSchema = z.object({
   description: z.string().trim().max(300).optional().default(''),
   price: z.number().positive().max(1_000_000),
   weight: z.string().trim().max(30).optional().default(''),
-  image_url: z.string().max(3_000_000).nullable().optional(),
+  image_url: z.string().max(3_000_000).nullable().optional(), // серверде imageRefSchema менен да текшерилет
   emoji: z.string().max(8).optional().default('🍽️'),
   is_available: z.boolean().optional().default(true),
 });
@@ -82,4 +88,45 @@ export const userSchema = z.object({
 });
 
 export const shiftOpenSchema = z.object({ opening_cash: z.number().nonnegative().max(10_000_000) });
-export const shiftCloseSchema = z.object({ closing_cash: z.number().nonnegative().max(10_000_000) });
+export const shiftCloseSchema = z.object({
+  closing_cash: z.number().nonnegative().max(10_000_000),
+});
+
+// Сүрөт: серверге жүктөлгөн файл (/uploads/...), https шилтеме же (демодо) data:image
+const imageRef = z
+  .string()
+  .max(3_000_000)
+  .regex(
+    /^(\/uploads\/[\w.-]+|https:\/\/\S+|data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+)$/,
+    'image',
+  );
+
+export const settingsSchema = z
+  .object({
+    name: z.string().trim().min(1).max(80),
+    address: z.string().trim().max(200),
+    hours: z.string().trim().max(80),
+    phone: z.string().trim().max(40),
+    logo: z.union([z.string().max(8), imageRef]),
+    accepting_orders: z.boolean(),
+    hide_unavailable: z.boolean(),
+    kitchen_alert_minutes: z.number().int().min(1).max(240),
+    day_start_hour: z.number().int().min(0).max(12),
+    payment_qr_image: imageRef.nullable(),
+    payment_qr_text: z.string().trim().max(300),
+  })
+  .partial();
+
+export const itemFlagsSchema = z.object({
+  is_available: z.boolean().optional(),
+  is_archived: z.boolean().optional(),
+});
+export const reorderSchema = z.object({ ids: z.array(z.number().int().positive()).max(200) });
+export const statusSchema = z.object({ status: z.enum(['cooking', 'ready', 'served']) });
+export const userPatchSchema = z.object({
+  name: z.string().trim().min(2).max(60).optional(),
+  role: z.enum(['cashier', 'cook', 'admin', 'owner']).optional(),
+  is_active: z.boolean().optional(),
+  password: z.string().min(6).max(100).optional(),
+});
+export const imageRefSchema = imageRef;

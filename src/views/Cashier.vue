@@ -416,6 +416,7 @@ onMounted(() => {
       load();
     }),
     realtime.on('db:reset', load),
+    realtime.on('sync', load),
   );
 });
 onUnmounted(() => offs.forEach((f) => f()));

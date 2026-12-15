@@ -9,10 +9,10 @@
       <div class="field">
         <span>{{ t('logo') }}</span>
         <div class="row">
-          <div class="logo"><img v-if="s.logo?.startsWith('data:')" :src="s.logo" alt="" /><span v-else>{{ s.logo }}</span></div>
-          <input v-if="!s.logo?.startsWith('data:')" v-model="s.logo" type="text" class="emoji" maxlength="4" />
+          <div class="logo"><img v-if="isImg(s.logo)" :src="s.logo" alt="" /><span v-else>{{ s.logo }}</span></div>
+          <input v-if="!isImg(s.logo)" v-model="s.logo" type="text" class="emoji" maxlength="4" />
           <input type="file" accept="image/*" @change="onImg($event, 'logo', 160)" />
-          <button v-if="s.logo?.startsWith('data:')" type="button" class="btn btn-sm" @click="s.logo = '☕'">✕</button>
+          <button v-if="isImg(s.logo)" type="button" class="btn btn-sm" @click="s.logo = '☕'">✕</button>
         </div>
       </div>
     </section>
@@ -40,7 +40,7 @@
     </section>
 
     <div class="row full">
-      <button class="btn btn-danger" type="button" @click="reset">{{ t('resetDemo') }}</button>
+      <button v-if="api.resetDemo" class="btn btn-danger" type="button" @click="reset">{{ t('resetDemo') }}</button>
       <div class="spacer" />
       <button class="btn btn-primary btn-lg">{{ t('save') }}</button>
     </div>
@@ -52,12 +52,12 @@ import { ref, onMounted, watch } from 'vue';
 import { api } from '../../api/index.js';
 import { t } from '../../i18n.js';
 import { qrDataUrl } from '../../utils/qr.js';
-import { fileToResizedDataUrl } from '../../utils/image.js';
 import { toast, toastError } from '../../utils/toast.js';
 import { useAuth } from '../../stores/auth.js';
 import { useRouter } from 'vue-router';
 
 const s = ref(null);
+const isImg = (v) => typeof v === 'string' && (v.startsWith('data:') || v.startsWith('/uploads/') || v.startsWith('https://'));
 const genQr = ref('');
 const auth = useAuth();
 const router = useRouter();
@@ -75,7 +75,11 @@ async function onImg(e, key, size) {
   const f = e.target.files?.[0];
   if (!f) return;
   if (f.size > 2 * 1024 * 1024) return toast(t('imageTooBig'), true);
-  s.value[key] = await fileToResizedDataUrl(f, size, 0.9);
+  try {
+    s.value[key] = await api.uploadImage(f, size);
+  } catch (err) {
+    toastError(err);
+  }
 }
 
 async function save() {

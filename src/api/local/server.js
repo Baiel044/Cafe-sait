@@ -1,6 +1,6 @@
 // «Сервер» браузердин ичинде: REST API'дин ар бир endpoint'ине бир метод туура келет.
 // 1-этапта бул класстын ордуна Express + PostgreSQL келет, ал эми Vue коду өзгөрбөйт.
-import * as S from '../schemas.js';
+import * as S from '../../../shared/schemas.js';
 import * as R from './reports.js';
 import { createInitialDb } from './seed.js';
 import { hashPassword, verifyPassword, randomToken } from './hash.js';

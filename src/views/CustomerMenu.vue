@@ -162,7 +162,7 @@ import { t, catName } from '../i18n.js';
 import { formatSom, mul } from '../utils/money.js';
 import { qrDataUrl } from '../utils/qr.js';
 import { toastError } from '../utils/toast.js';
-import { customerOrderSchema } from '../api/schemas.js';
+import { customerOrderSchema } from '../../shared/schemas.js';
 import LangSwitch from '../components/LangSwitch.vue';
 
 const route = useRoute();
@@ -192,7 +192,7 @@ const form = reactive({
   payment_method: 'cash',
 });
 
-const isImg = (s) => typeof s === 'string' && s.startsWith('data:');
+const isImg = (s) => typeof s === 'string' && (s.startsWith('data:') || s.startsWith('/uploads/') || s.startsWith('https://'));
 
 async function load() {
   const m = await api.getMenu();

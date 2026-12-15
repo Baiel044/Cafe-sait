@@ -7,7 +7,7 @@
       <button class="btn btn-primary btn-lg btn-block" :disabled="busy">{{ t('login') }}</button>
       <router-link to="/" class="small">← {{ t('customerSite') }}</router-link>
     </form>
-    <div class="card demo small">
+    <div v-if="api.mode === 'local'" class="card demo small">
       <b>{{ t('demoAccounts') }}</b>
       <table class="tbl">
         <tr v-for="u in DEMO_USERS" :key="u.login">
@@ -23,6 +23,7 @@
 import { ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { useAuth, homeForRole } from '../stores/auth.js';
+import { api } from '../api/index.js';
 import { DEMO_USERS } from '../api/local/seed.js';
 import { t } from '../i18n.js';
 import { toastError } from '../utils/toast.js';

@@ -60,14 +60,18 @@ async function load() {
   }
 }
 
-let off;
+const offs = [];
 onMounted(() => {
   load();
-  off = realtime.on('order:status', (d) => {
-    if (!d.id || d.id === props.id) load();
-  });
+  offs.push(
+    realtime.on('order:status', (d) => {
+      if (!d.id || d.id === props.id) load();
+    }),
+    realtime.on('sync', load),
+  );
+  if (realtime.subscribeOrder) offs.push(realtime.subscribeOrder(props.id));
 });
-onUnmounted(() => off?.());
+onUnmounted(() => offs.forEach((f) => f()));
 </script>
 
 <style scoped>

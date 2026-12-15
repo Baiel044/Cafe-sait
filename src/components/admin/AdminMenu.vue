@@ -105,7 +105,6 @@ import { api } from '../../api/index.js';
 import { t, catName } from '../../i18n.js';
 import { formatSom } from '../../utils/money.js';
 import { toast, toastError } from '../../utils/toast.js';
-import { fileToResizedDataUrl } from '../../utils/image.js';
 
 const cats = ref([]);
 const items = ref([]);
@@ -193,8 +192,13 @@ async function onImage(e) {
     e.target.value = '';
     return;
   }
-  // Демодо сүрөт кичирейтилип localStorage'ка сакталат (серверде — Multer)
-  itemForm.value.image_url = await fileToResizedDataUrl(f, 480);
+  // Демодо — localStorage'ка, серверде — Multer аркылуу /uploads'ка
+  try {
+    itemForm.value.image_url = await api.uploadImage(f, 480);
+  } catch (err) {
+    toastError(err);
+  }
+  e.target.value = '';
 }
 async function saveItem() {
   const f = itemForm.value;

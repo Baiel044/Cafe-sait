@@ -1,0 +1,262 @@
+// Маалымат базасынын структурасы (ТТ, 10-бөлүм). Акча — NUMERIC(10,2), убакыт — timestamptz.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  cashier
+  cook
+  admin
+  owner
+}
+
+enum OrderType {
+  dine_in
+  takeaway
+}
+
+enum OrderStatus {
+  accepted
+  paid
+  cooking
+  ready
+  served
+  cancelled
+  refunded
+}
+
+enum PaymentMethod {
+  cash
+  card
+  qr
+}
+
+model User {
+  id            Int      @id @default(autoincrement())
+  name          String
+  login         String   @unique
+  password_hash String
+  role          Role
+  is_active     Boolean  @default(true)
+  created_at    DateTime @default(now()) @db.Timestamptz(3)
+
+  payments  Payment[]
+  shifts    Shift[]
+  refunds   Refund[]
+  audit_log AuditLog[]
+
+  @@map("users")
+}
+
+model Category {
+  id         Int        @id @default(autoincrement())
+  name_ky    String
+  name_ru    String
+  sort_order Int        @default(0)
+  is_active  Boolean    @default(true)
+  items      MenuItem[]
+
+  @@map("categories")
+}
+
+model MenuItem {
+  id           Int      @id @default(autoincrement())
+  category_id  Int
+  category     Category @relation(fields: [category_id], references: [id])
+  name         String
+  description  String   @default("")
+  price        Decimal  @db.Decimal(10, 2)
+  image_url    String?
+  emoji        String   @default("🍽️")
+  weight       String   @default("")
+  is_available Boolean  @default(true)
+  is_archived  Boolean  @default(false)
+
+  @@index([category_id])
+  @@map("menu_items")
+}
+
+model CafeTable {
+  id       Int    @id @default(autoincrement())
+  number   Int    @unique
+  qr_token String @unique
+
+  @@map("tables")
+}
+
+model Order {
+  id               String        @id @default(uuid()) @db.Uuid
+  order_number     String
+  order_day        String // YYYY-MM-DD (Бишкек), күндүк номерлөө үчүн
+  type             OrderType
+  table_number     Int?
+  customer_name    String        @default("")
+  customer_phone   String        @default("")
+  comment          String        @default("")
+  payment_method   PaymentMethod
+  status           OrderStatus   @default(accepted)
+  total_amount     Decimal       @db.Decimal(10, 2)
+  source           String        @default("site")
+  created_by       Int?
+  receipt_number   String?
+  paid_at          DateTime?     @db.Timestamptz(3)
+  cancel_reason    String?
+  cancelled_by     Int?
+  cancelled_at     DateTime?     @db.Timestamptz(3)
+  cancel_shift_id  Int?
+  is_demo          Boolean       @default(false)
+  created_at       DateTime      @default(now()) @db.Timestamptz(3)
+  updated_at       DateTime      @updatedAt @db.Timestamptz(3)
+
+  items          OrderItem[]
+  payments       Payment[]
+  receipts       Receipt[]
+  refunds        Refund[]
+  status_history OrderStatusHistory[]
+
+  @@unique([order_day, order_number])
+  @@index([created_at])
+  @@index([status])
+  @@map("orders")
+}
+
+model OrderItem {
+  id           Int     @id @default(autoincrement())
+  order_id     String  @db.Uuid
+  order        Order   @relation(fields: [order_id], references: [id], onDelete: Cascade)
+  menu_item_id Int
+  category_id  Int
+  // аты жана баасы көчүрүлүп сакталат — меню өзгөрсө да эски чектер туура калат
+  item_name    String
+  unit_price   Decimal @db.Decimal(10, 2)
+  quantity     Int
+  line_total   Decimal @db.Decimal(10, 2)
+
+  @@index([order_id])
+  @@map("order_items")
+}
+
+model OrderStatusHistory {
+  id       Int         @id @default(autoincrement())
+  order_id String      @db.Uuid
+  order    Order       @relation(fields: [order_id], references: [id], onDelete: Cascade)
+  status   OrderStatus
+  at       DateTime    @default(now()) @db.Timestamptz(3)
+
+  @@index([order_id])
+  @@map("order_status_history")
+}
+
+model Payment {
+  id              Int           @id @default(autoincrement())
+  order_id        String        @unique @db.Uuid
+  order           Order         @relation(fields: [order_id], references: [id])
+  method          PaymentMethod
+  amount          Decimal       @db.Decimal(10, 2)
+  received_amount Decimal       @db.Decimal(10, 2)
+  change_amount   Decimal       @db.Decimal(10, 2)
+  cashier_id      Int
+  cashier         User          @relation(fields: [cashier_id], references: [id])
+  shift_id        Int
+  shift           Shift         @relation(fields: [shift_id], references: [id])
+  paid_at         DateTime      @default(now()) @db.Timestamptz(3)
+  receipts        Receipt[]
+
+  @@index([paid_at])
+  @@index([shift_id])
+  @@map("payments")
+}
+
+model Receipt {
+  id             Int       @id @default(autoincrement())
+  order_id       String    @db.Uuid
+  order          Order     @relation(fields: [order_id], references: [id])
+  payment_id     Int
+  payment        Payment   @relation(fields: [payment_id], references: [id])
+  receipt_number String    @unique
+  pdf_path       String?
+  printed_at     DateTime? @db.Timestamptz(3)
+
+  @@map("receipts")
+}
+
+model Shift {
+  id           Int       @id @default(autoincrement())
+  cashier_id   Int
+  cashier      User      @relation(fields: [cashier_id], references: [id])
+  opened_at    DateTime  @default(now()) @db.Timestamptz(3)
+  closed_at    DateTime? @db.Timestamptz(3)
+  opening_cash Decimal   @db.Decimal(10, 2)
+  closing_cash Decimal?  @db.Decimal(10, 2)
+  total_cash   Decimal   @default(0) @db.Decimal(10, 2)
+  total_card   Decimal   @default(0) @db.Decimal(10, 2)
+  total_qr     Decimal   @default(0) @db.Decimal(10, 2)
+  z_report     Json?
+  payments     Payment[]
+
+  @@index([cashier_id, closed_at])
+  @@map("shifts")
+}
+
+model Refund {
+  id          Int           @id @default(autoincrement())
+  order_id    String        @db.Uuid
+  order       Order         @relation(fields: [order_id], references: [id])
+  amount      Decimal       @db.Decimal(10, 2)
+  method      PaymentMethod
+  reason      String
+  approved_by Int
+  approver    User          @relation(fields: [approved_by], references: [id])
+  shift_id    Int?
+  created_at  DateTime      @default(now()) @db.Timestamptz(3)
+
+  @@index([created_at])
+  @@map("refunds")
+}
+
+model AuditLog {
+  id         Int      @id @default(autoincrement())
+  user_id    Int?
+  user       User?    @relation(fields: [user_id], references: [id])
+  action     String
+  entity     String
+  entity_id  String?
+  old_value  Json?
+  new_value  Json?
+  created_at DateTime @default(now()) @db.Timestamptz(3)
+
+  @@index([created_at])
+  @@map("audit_log")
+}
+
+// Кафенин жөндөөлөрү — бир гана сап (id = 1)
+model Settings {
+  id                    Int     @id @default(1)
+  name                  String
+  address               String  @default("")
+  hours                 String  @default("")
+  phone                 String  @default("")
+  logo                  String  @default("☕")
+  accepting_orders      Boolean @default(true)
+  hide_unavailable      Boolean @default(false)
+  kitchen_alert_minutes Int     @default(15)
+  day_start_hour        Int     @default(0)
+  payment_qr_image      String?
+  payment_qr_text       String  @default("")
+
+  @@map("settings")
+}
+
+// Күндүк заказ номерлерин атомардык түрдө берүү
+model OrderCounter {
+  day    String @id
+  number Int    @default(0)
+
+  @@map("order_counters")
+}

@@ -1,7 +1,11 @@
-# ☕ Кафе онлайн заказ жана башкаруу системасы — 0-этап (демо)
+# ☕ Кафе онлайн заказ жана башкаруу системасы
 
-Техникалык тапшырманын **0-этабы**: сервери жок, Vue гана иштеген демо (GitHub Pages үчүн).
-Беш экран тең бир тиркемеде:
+Бир Vue 3 тиркемеси эки режимде иштейт:
+
+- **Демо (0-этап)** — `VITE_API_MODE=local`: сервер жок, маалымат браузерде (GitHub Pages үчүн).
+- **Өндүрүш (1-этап)** — `VITE_API_MODE=http`: Node.js + Express + PostgreSQL + Socket.IO сервери (`server/`).
+
+Vue коду эки режимде бирдей, `src/api/` гана алмашат. Беш экран тең бир тиркемеде:
 
 | Жол | Экран | Ким |
 |---|---|---|
@@ -56,10 +60,13 @@ npm run build
 ## Архитектура
 
 ```
+shared/             ← фронтенд жана сервер үчүн ортоктош: Zod схемалары, акча, Бишкек убактысы
+server/             ← Express + Prisma + Socket.IO (1-этап)
 src/
   api/
-    index.js        ← Vue ушул `api` объектин гана колдонот (1-этапта fetch + Socket.IO менен алмашат)
-    schemas.js      ← Zod текшерүүлөрү (сервер менен ортоктош)
+    index.js        ← режимди тандайт; Vue ушул `api` жана `realtime` объекттерин гана колдонот
+    http.js         ← 1-этап: fetch('/api/v1/…') + socket.io-client
+    local.js        ← 0-этап: браузердеги «сервер»
     local/
       server.js     ← REST endpoint'тердин браузердеги аналогу: роль текшерүү, баа серверде эсептелет, аудит
       reports.js    ← отчеттордун таза функциялары (оборот, саат/күн, ТОП-10, категория, кассир, Z-отчёт)
@@ -67,7 +74,7 @@ src/
       storage.js    ← localStorage
   data/menu.json    ← баштапкы меню
   views/            ← 5 экран + статус + кирүү
-  utils/            ← акча (тыйын менен эсептөө), Бишкек убактысы, басып чыгаруу, QR, Excel
+  utils/            ← басып чыгаруу, QR, Excel, үн, сүрөт
 ```
 
 ТТдагы эрежелер демодо да сакталат:
@@ -83,8 +90,90 @@ src/
 Тесттер (`tests/server.test.js`, Vitest): заказдын толук жолу, сдача, смена жана Z-отчёттун чектерге дал келиши,
 кайтаруу/жокко чыгаруу, ролдор, токендин мөөнөтү, баа өзгөргөндө эски заказ, отчеттор, Бишкек убактысы.
 
-## Кийинки этап (1-этап)
+## Сервер (1-этап)
 
-Express + PostgreSQL (Prisma), JWT + bcrypt, Socket.IO, Multer, PDFKit, ExcelJS. Vue коду өзгөрбөйт —
-`src/api/index.js` гана `fetch('/api/v1/…')` жана `socket.io-client` менен алмаштырылат
-(ар бир методдун REST endpoint'и файлдын башында жазылган). Ачык суроолор: термопринтердин модели, ККМ, столдордун саны.
+| Катмар | Технология |
+|---|---|
+| API | Node.js 20+, Express, REST `/api/v1`, JSON |
+| Реалдуу убакыт | Socket.IO: `order:new` → касса, `order:paid` → кухня, `order:status` → касса/кухня/ошол заказдын кардары, `menu:updated` → баары |
+| База | PostgreSQL 15+, Prisma (миграциялар `server/prisma/migrations`), акча `NUMERIC(10,2)` |
+| Коопсуздук | JWT (12 саат), bcrypt, helmet, express-rate-limit (кирүү, заказ, жалпы), cors, Zod (фронтенд менен ортоктош `shared/schemas.js`) |
+| Файлдар | Multer (JPG/PNG/WebP ≤ 2 МБ, мазмуну текшерилет), PDFKit (чек 58/80 мм, Z-отчёт, отчет), ExcelJS |
+| Тесттер | Jest + supertest + socket.io-client, өзүнчө `cafe_test` базасында |
+
+Маанилүү чечимдер:
+- баа жана сумма серверде гана эсептелет; `order_items` ичинде аты жана баасы көчүрүлөт;
+- статус атомардык түрдө алмашат (`UPDATE … WHERE status = …`) — бир заказды эки кассир бир убакта төлөй албайт;
+- күндүк заказ номери (№001…) `order_counters` таблицасы аркылуу атомардык берилет;
+- чек төлөмдөн кийин PDF катары `RECEIPTS_DIR`'ге сакталат; Z-отчёт `shifts.z_report` талаасында;
+- кардар Socket.IO'до өз заказынын бөлмөсүнө гана жазылат, бөтөн заказдын статусун албайт;
+- ашпозчуга баалар жана кардардын телефону API деңгээлинде берилбейт;
+- кызматкер бөгөттөлсө, анын токени дароо иштебей калат (ар бир сурамда базадан текшерилет).
+
+### Локалдык иштетүү
+
+PostgreSQL керек (мисалы, `docker run -e POSTGRES_USER=cafe -e POSTGRES_PASSWORD=cafe -p 5432:5432 postgres:16`).
+
+```bash
+npm install
+```
+
+```bash
+cp server/.env.example server/.env
+```
+
+```bash
+cd server && npx prisma migrate deploy && npm run db:seed
+```
+
+```bash
+npm run dev:server
+```
+
+```bash
+npm run dev:http
+```
+
+Экинчи терминалда `npm run dev:http` фронтендди http режиминде ачат (Vite `/api`, `/socket.io`, `/uploads` сурамдарын
+`localhost:3000`'ге өткөрөт). Баштапкы аккаунттар демодогудай (`owner/owner123` …); өндүрүштө `SEED_*_PASSWORD` менен бериңиз.
+Отчетторду текшерүү үчүн `server/.env` ичинде `ENABLE_DEMO=true` коюп, ээсинин кабинетинде «Демо тарых түзүү» басыңыз.
+
+### Тесттер
+
+```bash
+npm test
+```
+
+```bash
+npm run test:server
+```
+
+Сервердин тесттери `TEST_DATABASE_URL` базасын колдонот (демейки `postgresql://cafe:cafe@localhost:5432/cafe_test`),
+миграцияларды өзү колдонот жана таблицаларды тазалайт — база аты `_test` менен бүтпөсө иштебейт.
+GitHub Actions (`.github/workflows/ci.yml`) PostgreSQL сервиси менен lint, эки тест топтомун жана эки билдди өткөрөт.
+
+### Өндүрүшкө жайгаштыруу (VPS, Ubuntu)
+
+**Docker Compose** (сунушталат): PostgreSQL, сервер, Nginx + фронтенд жана күнүмдүк резервдик көчүрмө (14 күн).
+
+```bash
+cp deploy/.env.production.example .env
+```
+
+```bash
+docker compose up -d --build
+```
+
+`.env` ичинде `POSTGRES_PASSWORD`, `JWT_SECRET` (`openssl rand -hex 32`), `PUBLIC_URL` жана `SEED_*_PASSWORD` толтуруңуз.
+HTTPS үчүн сырттан Let's Encrypt (`certbot --nginx`) же Caddy/Traefik коюңуз; `deploy/nginx.conf` WebSocket'ти өткөрөт.
+
+**PM2** варианты: `server/ecosystem.config.cjs`, Nginx үчүн `deploy/nginx.conf` (`proxy_pass` дарегин `127.0.0.1:3000` кылыңыз),
+резервдик көчүрмө үчүн `deploy/backup.sh` cron менен.
+
+> Socket.IO бир процессте иштейт; бир нече инстанс керек болсо `@socket.io/redis-adapter` кошуу керек.
+> ТТдагы жүктөм (50 кардар бир убакта, күнүнө 1000 заказ) үчүн бир процесс жетиштүү.
+
+## Кийинки кадамдар (2-этап)
+
+ККМ (фискалдык касса) менен интеграция, жеткирүү, склад эсеби, Telegram аркылуу ээсине күндүк отчет.
+Ачык суроолор: термопринтердин модели, ККМ милдеттүүбү, кафеде нече стол бар.
