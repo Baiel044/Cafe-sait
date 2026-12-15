@@ -40,7 +40,15 @@ export class LocalServer {
   }
 
   async #init() {
-    if (!this.store.load()) this.store.save(await createInitialDb(this.now()));
+    const db = this.store.load();
+    if (!db) return this.store.save(await createInitialDb(this.now()));
+    // Мурунку демонун демейки аталышы браузерде сакталып калган болсо — жаңыртуу
+    if (db.settings?.name === 'Ала-Тоо Кафе') {
+      db.settings.name = 'Байэл';
+      if (typeof db.settings.payment_qr_text === 'string')
+        db.settings.payment_qr_text = db.settings.payment_qr_text.replace('Ала-Тоо Кафе', 'Байэл');
+      this.store.save(db);
+    }
   }
 
   async reset() {

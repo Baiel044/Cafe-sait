@@ -313,7 +313,7 @@ onUnmounted(() => off?.());
 .price { font-weight: 800; font-size: 1.05rem; }
 .qty { display: inline-flex; align-items: center; gap: 0.5rem; }
 .qty b { min-width: 1.2rem; text-align: center; }
-.cart-fab { position: fixed; left: 50%; bottom: 1rem; transform: translateX(-50%); border-radius: 999px; box-shadow: 0 10px 30px rgba(138, 59, 18, 0.4); z-index: 30; width: min(92vw, 460px); }
+.cart-fab { position: fixed; left: 50%; bottom: calc(1rem + env(safe-area-inset-bottom)); transform: translateX(-50%); border-radius: 999px; box-shadow: 0 10px 30px rgba(138, 59, 18, 0.4); z-index: 30; width: min(92vw, 460px); }
 .lines { list-style: none; padding: 0; margin: 0 0 1rem; }
 .lines li { display: flex; align-items: center; gap: 0.6rem; padding: 0.6rem 0; border-bottom: 1px solid var(--line); }
 .em { font-size: 1.6rem; }

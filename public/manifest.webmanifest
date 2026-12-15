@@ -1,0 +1,16 @@
+{
+  "name": "Байэл — онлайн заказ",
+  "short_name": "Байэл",
+  "description": "Байэл кафеси: меню, заказ жана анын абалы",
+  "lang": "ky",
+  "start_url": "./#/",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f7f2ec",
+  "theme_color": "#8a3b12",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

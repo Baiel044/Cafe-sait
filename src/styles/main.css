@@ -25,7 +25,8 @@
   line-height: 1.4;
 }
 *, *::before, *::after { box-sizing: border-box; }
-body { margin: 0; min-width: 320px; }
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+body { margin: 0; min-width: 320px; -webkit-tap-highlight-color: transparent; }
 h1, h2, h3 { margin: 0 0 0.5em; line-height: 1.2; }
 h1 { font-size: 1.5rem; } h2 { font-size: 1.2rem; } h3 { font-size: 1.05rem; }
 a { color: var(--brand); }
@@ -85,6 +86,12 @@ input[type='checkbox'] { width: 18px; height: 18px; accent-color: var(--brand); 
 .seg { display: inline-flex; background: #efe7de; border-radius: 12px; padding: 3px; gap: 2px; flex-wrap: wrap; }
 .seg button { border: 0; background: transparent; font: inherit; font-weight: 600; padding: 0.45rem 0.85rem; border-radius: 9px; cursor: pointer; color: var(--muted); min-height: 36px; }
 .seg button.on { background: #fff; color: var(--ink); box-shadow: var(--shadow); }
+/* Телефондо өтмөктөр бир катарда калып, капталга сыдырылат */
+@media (max-width: 639px) {
+  .seg { flex-wrap: nowrap; max-width: 100%; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+  .seg::-webkit-scrollbar { display: none; }
+  .seg button { white-space: nowrap; flex: 0 0 auto; }
+}
 
 .tbl { width: 100%; border-collapse: collapse; font-size: 0.92rem; }
 .tbl th, .tbl td { padding: 0.5rem 0.6rem; border-bottom: 1px solid var(--line); text-align: left; vertical-align: middle; }
@@ -92,10 +99,10 @@ input[type='checkbox'] { width: 18px; height: 18px; accent-color: var(--brand); 
 .tbl-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: var(--radius); background: #fff; }
 
 .modal-bg { position: fixed; inset: 0; background: rgba(30, 20, 12, 0.45); display: flex; align-items: flex-end; justify-content: center; z-index: 50; }
-.modal { background: #fff; width: 100%; max-width: 520px; max-height: 92vh; overflow: auto; border-radius: 18px 18px 0 0; padding: 1.2rem; box-shadow: 0 -8px 40px rgba(0, 0, 0, 0.2); }
+.modal { background: #fff; width: 100%; max-width: 520px; max-height: 92vh; max-height: 92dvh; overflow: auto; overscroll-behavior: contain; padding-bottom: calc(1.2rem + env(safe-area-inset-bottom)); border-radius: 18px 18px 0 0; padding-top: 1.2rem; padding-left: 1.2rem; padding-right: 1.2rem; box-shadow: 0 -8px 40px rgba(0, 0, 0, 0.2); }
 @media (min-width: 640px) { .modal-bg { align-items: center; } .modal { border-radius: 18px; } }
 
-.toast { position: fixed; left: 50%; bottom: 1rem; transform: translateX(-50%); background: var(--ink); color: #fff; padding: 0.7rem 1rem; border-radius: 12px; z-index: 100; box-shadow: var(--shadow); max-width: 92vw; }
+.toast { position: fixed; left: 50%; bottom: calc(1rem + env(safe-area-inset-bottom)); transform: translateX(-50%); background: var(--ink); color: #fff; padding: 0.7rem 1rem; border-radius: 12px; z-index: 100; box-shadow: var(--shadow); max-width: 92vw; }
 .toast.error { background: var(--danger); }
 
 .empty { text-align: center; color: var(--muted); padding: 2rem 1rem; }

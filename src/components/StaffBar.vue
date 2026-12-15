@@ -52,4 +52,11 @@ function logout() {
 .bar :deep(.seg) { background: rgba(255, 255, 255, 0.12); }
 .bar :deep(.seg button) { color: #e9dccf; }
 .bar :deep(.seg button.on) { color: var(--ink); }
+/* Телефондо: тилке жабышпайт (экранды ээлебейт), шилтемелер капталга сыдырылат */
+@media (max-width: 639px) {
+  .bar { position: static; gap: 0.5rem; padding: 0.5rem 0.75rem; padding-top: calc(0.5rem + env(safe-area-inset-top)); }
+  .links { order: 10; flex: 1 0 100%; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  .links::-webkit-scrollbar { display: none; }
+  .links a { white-space: nowrap; }
+}
 </style>
