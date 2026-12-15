@@ -1,0 +1,51 @@
+{
+  "name": "cafe-server",
+  "private": true,
+  "version": "0.2.0",
+  "description": "Кафе системасынын бэкенди: Express + PostgreSQL + Socket.IO",
+  "type": "module",
+  "main": "src/index.js",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "start": "node src/index.js",
+    "dev": "node --watch src/index.js",
+    "db:migrate": "prisma migrate deploy",
+    "db:migrate:dev": "prisma migrate dev",
+    "db:seed": "node prisma/seed.js",
+    "test": "node --experimental-vm-modules ../node_modules/jest/bin/jest.js --runInBand",
+    "generate": "prisma generate"
+  },
+  "jest": {
+    "testEnvironment": "node",
+    "transform": {},
+    "globalSetup": "./tests/global-setup.js",
+    "setupFiles": [
+      "./tests/env.js"
+    ],
+    "testTimeout": 30000
+  },
+  "devDependencies": {
+    "jest": "^29.7.0",
+    "socket.io-client": "^4.8.0",
+    "supertest": "^7.0.0"
+  },
+  "dependencies": {
+    "@prisma/client": "^6.0.0",
+    "bcrypt": "^6.0.0",
+    "cors": "^2.8.5",
+    "dejavu-fonts-ttf": "^2.37.3",
+    "dotenv": "^16.4.0",
+    "exceljs": "^4.4.0",
+    "express": "^4.21.0",
+    "express-rate-limit": "^7.4.0",
+    "helmet": "^8.0.0",
+    "jsonwebtoken": "^9.0.2",
+    "multer": "^2.0.0",
+    "pdfkit": "^0.15.0",
+    "socket.io": "^4.8.0",
+    "zod": "^3.23.8",
+    "prisma": "^6.0.0"
+  }
+}

@@ -1,0 +1,132 @@
+// Кирүүчү маалыматтарды текшерүү (Zod). Бул схемалар 1-этапта Express серверинде да колдонулат.
+import { z } from 'zod';
+
+const phone = z
+  .string()
+  .trim()
+  .regex(/^\+?[0-9\s\-()]{9,20}$/, 'phone');
+
+export const orderItemSchema = z.object({
+  menu_item_id: z.number().int().positive(),
+  quantity: z.number().int().min(1).max(99),
+});
+
+export const customerOrderSchema = z
+  .object({
+    type: z.enum(['dine_in', 'takeaway']),
+    table_number: z.number().int().positive().nullable().optional(),
+    table_token: z.string().max(64).nullable().optional(),
+    customer_name: z.string().trim().min(2, 'name').max(60),
+    customer_phone: phone,
+    comment: z.string().trim().max(300).optional().default(''),
+    payment_method: z.enum(['cash', 'card', 'qr']),
+    items: z.array(orderItemSchema).min(1).max(50),
+  })
+  .refine((o) => o.type !== 'dine_in' || o.table_number || o.table_token, {
+    message: 'table',
+    path: ['table_number'],
+  });
+
+// Кассир түзгөн заказда кардардын аты/телефону милдеттүү эмес
+export const cashierOrderSchema = z
+  .object({
+    type: z.enum(['dine_in', 'takeaway']),
+    table_number: z.number().int().positive().nullable().optional(),
+    customer_name: z.string().trim().max(60).optional().default(''),
+    customer_phone: z
+      .union([phone, z.literal('')])
+      .optional()
+      .default(''),
+    comment: z.string().trim().max(300).optional().default(''),
+    payment_method: z.enum(['cash', 'card', 'qr']).optional().default('cash'),
+    items: z.array(orderItemSchema).min(1).max(50),
+  })
+  .refine((o) => o.type !== 'dine_in' || o.table_number, {
+    message: 'table',
+    path: ['table_number'],
+  });
+
+export const paySchema = z.object({
+  method: z.enum(['cash', 'card', 'qr']),
+  received_amount: z.number().nonnegative().max(10_000_000).optional(),
+});
+
+export const reasonSchema = z.object({ reason: z.string().trim().min(3, 'reason').max(300) });
+
+export const loginSchema = z.object({
+  login: z.string().trim().min(1).max(40),
+  password: z.string().min(1).max(100),
+});
+
+export const categorySchema = z.object({
+  name_ky: z.string().trim().min(1).max(60),
+  name_ru: z.string().trim().max(60).optional().default(''),
+  is_active: z.boolean().optional().default(true),
+});
+
+export const menuItemSchema = z.object({
+  category_id: z.number().int().positive(),
+  name: z.string().trim().min(1).max(80),
+  description: z.string().trim().max(300).optional().default(''),
+  price: z.number().positive().max(1_000_000),
+  weight: z.string().trim().max(30).optional().default(''),
+  image_url: z.string().max(3_000_000).nullable().optional(), // серверде imageRefSchema менен да текшерилет
+  emoji: z.string().max(8).optional().default('🍽️'),
+  is_available: z.boolean().optional().default(true),
+});
+
+export const userSchema = z.object({
+  name: z.string().trim().min(2).max(60),
+  login: z
+    .string()
+    .trim()
+    .min(3)
+    .max(30)
+    .regex(/^[a-zA-Z0-9_.-]+$/),
+  password: z.string().min(6).max(100),
+  role: z.enum(['cashier', 'cook', 'admin', 'owner']),
+});
+
+export const shiftOpenSchema = z.object({ opening_cash: z.number().nonnegative().max(10_000_000) });
+export const shiftCloseSchema = z.object({
+  closing_cash: z.number().nonnegative().max(10_000_000),
+});
+
+// Сүрөт: серверге жүктөлгөн файл (/uploads/...), https шилтеме же (демодо) data:image
+const imageRef = z
+  .string()
+  .max(3_000_000)
+  .regex(
+    /^(\/uploads\/[\w.-]+|https:\/\/\S+|data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+)$/,
+    'image',
+  );
+
+export const settingsSchema = z
+  .object({
+    name: z.string().trim().min(1).max(80),
+    address: z.string().trim().max(200),
+    hours: z.string().trim().max(80),
+    phone: z.string().trim().max(40),
+    logo: z.union([z.string().max(8), imageRef]),
+    accepting_orders: z.boolean(),
+    hide_unavailable: z.boolean(),
+    kitchen_alert_minutes: z.number().int().min(1).max(240),
+    day_start_hour: z.number().int().min(0).max(12),
+    payment_qr_image: imageRef.nullable(),
+    payment_qr_text: z.string().trim().max(300),
+  })
+  .partial();
+
+export const itemFlagsSchema = z.object({
+  is_available: z.boolean().optional(),
+  is_archived: z.boolean().optional(),
+});
+export const reorderSchema = z.object({ ids: z.array(z.number().int().positive()).max(200) });
+export const statusSchema = z.object({ status: z.enum(['cooking', 'ready', 'served']) });
+export const userPatchSchema = z.object({
+  name: z.string().trim().min(2).max(60).optional(),
+  role: z.enum(['cashier', 'cook', 'admin', 'owner']).optional(),
+  is_active: z.boolean().optional(),
+  password: z.string().min(6).max(100).optional(),
+});
+export const imageRefSchema = imageRef;

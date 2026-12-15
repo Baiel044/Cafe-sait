@@ -1,0 +1,33 @@
+{
+  "settings": {
+    "name": "Ала-Тоо Кафе",
+    "address": "Бишкек ш., Чүй пр., 100",
+    "hours": "09:00 – 23:00",
+    "phone": "+996 555 000 000",
+    "logo": "☕"
+  },
+  "categories": [
+    { "id": 1, "name": { "ky": "Ысык тамактар", "ru": "Горячие блюда" }, "sort_order": 1 },
+    { "id": 2, "name": { "ky": "Салаттар", "ru": "Салаты" }, "sort_order": 2 },
+    { "id": 3, "name": { "ky": "Суусундуктар", "ru": "Напитки" }, "sort_order": 3 },
+    { "id": 4, "name": { "ky": "Десерттер", "ru": "Десерты" }, "sort_order": 4 }
+  ],
+  "items": [
+    { "id": 1, "category_id": 1, "emoji": "🍜", "name": "Лагман", "description": "Колго созулган кесме, уй эти, жашылчалар", "weight": "400 г", "price": 280 },
+    { "id": 2, "category_id": 1, "emoji": "🍚", "name": "Плов", "description": "Күрүч, кой эти, сабиз, нокот", "weight": "350 г", "price": 320 },
+    { "id": 3, "category_id": 1, "emoji": "🥟", "name": "Манты", "description": "Кой эти, пияз, 5 даана", "weight": "5 даана", "price": 250 },
+    { "id": 4, "category_id": 1, "emoji": "🍢", "name": "Шашлык (уй эти)", "description": "Көмүргө бышырылган, пияз менен", "weight": "200 г", "price": 350 },
+    { "id": 5, "category_id": 1, "emoji": "🍲", "name": "Шорпо", "description": "Кой этинен сорпо, картошка", "weight": "350 мл", "price": 220 },
+    { "id": 6, "category_id": 1, "emoji": "🥘", "name": "Куурдак", "description": "Куурулган эт, картошка, пияз", "weight": "300 г", "price": 340 },
+    { "id": 7, "category_id": 2, "emoji": "🥗", "name": "Ачык-чучук", "description": "Помидор, бадыраң, пияз", "weight": "200 г", "price": 150 },
+    { "id": 8, "category_id": 2, "emoji": "🥬", "name": "Цезарь тоок менен", "description": "Салат жалбырагы, тоок, пармезан, сухарик", "weight": "250 г", "price": 290 },
+    { "id": 9, "category_id": 2, "emoji": "🫑", "name": "Ашлянфу", "description": "Крахмал кесмеси, жумуртка, ачуу соус", "weight": "350 г", "price": 180 },
+    { "id": 10, "category_id": 3, "emoji": "🫖", "name": "Кара чай (чайнек)", "description": "Лимон же сүт менен", "weight": "800 мл", "price": 100 },
+    { "id": 11, "category_id": 3, "emoji": "☕", "name": "Капучино", "description": "Эспрессо, ысык сүт", "weight": "300 мл", "price": 170 },
+    { "id": 12, "category_id": 3, "emoji": "🥛", "name": "Айран", "description": "Үйдө ачытылган", "weight": "300 мл", "price": 80 },
+    { "id": 13, "category_id": 3, "emoji": "🍹", "name": "Компот", "description": "Мөмө-жемиш компоту", "weight": "1 л", "price": 160 },
+    { "id": 14, "category_id": 4, "emoji": "🍰", "name": "Медовик", "description": "Бал торту", "weight": "150 г", "price": 190 },
+    { "id": 15, "category_id": 4, "emoji": "🍨", "name": "Балмуздак", "description": "3 шарик, шоколад соусу", "weight": "150 г", "price": 160 },
+    { "id": 16, "category_id": 4, "emoji": "🥐", "name": "Боорсок бал менен", "description": "Ысык боорсок, тоо балы", "weight": "200 г", "price": 120 }
+  ]
+}

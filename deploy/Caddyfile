@@ -1,0 +1,7 @@
+# HTTPS: Caddy Let's Encrypt сертификатын өзү алат жана жаңылап турат.
+# DOMAIN — .env ичинде (мисалы, cafe.example.kg). DNS A-жазуусу VPS'тин IP'сине багытталышы керек.
+{$DOMAIN} {
+	encode gzip
+	header Strict-Transport-Security "max-age=31536000"
+	reverse_proxy web:80
+}

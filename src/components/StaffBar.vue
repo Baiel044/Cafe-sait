@@ -1,0 +1,55 @@
+<template>
+  <header class="bar no-print">
+    <div class="brand">☕ <b>{{ title }}</b></div>
+    <nav class="links">
+      <router-link v-for="l in links" :key="l.to" :to="l.to">{{ t(l.label) }}</router-link>
+    </nav>
+    <div class="spacer"></div>
+    <slot />
+    <LangSwitch />
+    <span class="who small">{{ auth.user?.name }} · {{ t('role_' + auth.role) }}</span>
+    <button class="btn btn-sm" @click="logout">{{ t('logout') }}</button>
+  </header>
+</template>
+
+<script setup>
+import { computed } from 'vue';
+import { useRouter } from 'vue-router';
+import { useAuth } from '../stores/auth.js';
+import { t } from '../i18n.js';
+import LangSwitch from './LangSwitch.vue';
+
+defineProps({ title: { type: String, default: '' } });
+const auth = useAuth();
+const router = useRouter();
+
+// Ээси бардык бөлүмдөрдү көрөт
+const links = computed(() =>
+  auth.role === 'owner'
+    ? [
+        { to: '/owner', label: 'owner' },
+        { to: '/admin', label: 'admin' },
+        { to: '/cashier', label: 'cashier' },
+        { to: '/kitchen', label: 'kitchen' },
+        { to: '/', label: 'customerSite' },
+      ]
+    : [],
+);
+
+function logout() {
+  auth.logout();
+  router.push('/login');
+}
+</script>
+
+<style scoped>
+.bar { display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap; padding: 0.6rem 1rem; background: var(--ink); color: #fff; position: sticky; top: 0; z-index: 20; }
+.brand { font-size: 1.05rem; }
+.links { display: flex; gap: 0.25rem; flex-wrap: wrap; }
+.links a { color: #e9dccf; text-decoration: none; padding: 0.3rem 0.6rem; border-radius: 8px; font-weight: 600; font-size: 0.9rem; }
+.links a.router-link-exact-active { background: rgba(255, 255, 255, 0.14); color: #fff; }
+.who { color: #d9cbbd; }
+.bar :deep(.seg) { background: rgba(255, 255, 255, 0.12); }
+.bar :deep(.seg button) { color: #e9dccf; }
+.bar :deep(.seg button.on) { color: var(--ink); }
+</style>
