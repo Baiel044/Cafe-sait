@@ -44,13 +44,13 @@ function logout() {
 
 <style scoped>
 .bar { display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap; padding: 0.6rem 1rem; background: var(--ink); color: #fff; position: sticky; top: 0; z-index: 20; }
-.brand { font-size: 1.05rem; }
+.brand { font-family: var(--font-display); font-size: 1rem; font-weight: 600; }
 .links { display: flex; gap: 0.25rem; flex-wrap: wrap; }
-.links a { color: #e9dccf; text-decoration: none; padding: 0.3rem 0.6rem; border-radius: 8px; font-weight: 600; font-size: 0.9rem; }
+.links a { color: #c9cce0; text-decoration: none; padding: 0.3rem 0.6rem; border-radius: 8px; font-weight: 600; font-size: 0.9rem; }
 .links a.router-link-exact-active { background: rgba(255, 255, 255, 0.14); color: #fff; }
-.who { color: #d9cbbd; }
+.who { color: #a9aec8; }
 .bar :deep(.seg) { background: rgba(255, 255, 255, 0.12); }
-.bar :deep(.seg button) { color: #e9dccf; }
+.bar :deep(.seg button) { color: #c9cce0; }
 .bar :deep(.seg button.on) { color: var(--ink); }
 /* Телефондо: тилке жабышпайт (экранды ээлебейт), шилтемелер капталга сыдырылат */
 @media (max-width: 639px) {

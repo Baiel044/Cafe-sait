@@ -5,6 +5,8 @@ import router from './router.js';
 import { locale } from './i18n.js';
 import { setOnUnauthorized } from './api/index.js';
 import { useAuth } from './stores/auth.js';
+import '@fontsource-variable/manrope';
+import '@fontsource-variable/unbounded';
 import './styles/main.css';
 
 document.documentElement.lang = locale.value;
