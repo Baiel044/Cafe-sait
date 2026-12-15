@@ -93,6 +93,18 @@ input:focus, select:focus, textarea:focus { border-color: var(--ink); }
 textarea { min-height: 70px; resize: vertical; }
 input[type='checkbox'] { width: 18px; height: 18px; accent-color: var(--brand); }
 
+/* Күйгүзүү/өчүрүү которгучу: <input type="checkbox" class="sw"> */
+input[type='checkbox'].sw { appearance: none; -webkit-appearance: none; width: 40px; height: 24px; margin: 0; flex: none; border-radius: 999px; background: #cfd2df; position: relative; cursor: pointer; transition: background 0.2s; }
+input.sw::after { content: ''; position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(28, 32, 56, 0.3); transition: transform 0.25s var(--ease-spring); }
+input.sw:checked { background: var(--ok); }
+input.sw:checked::after { transform: translateX(16px); }
+input.sw:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+input.sw:disabled { opacity: 0.45; cursor: not-allowed; }
+
+input[type='file'] { font: inherit; font-size: 0.85rem; color: var(--muted); max-width: 100%; }
+input[type='file']::file-selector-button { font: inherit; font-weight: 700; margin-right: 0.7rem; padding: 0.45rem 0.9rem; border-radius: var(--radius-sm); border: 1px solid var(--line); background: #fff; color: var(--ink); cursor: pointer; transition: border-color 0.2s; }
+input[type='file']::file-selector-button:hover { border-color: var(--ink); }
+
 .badge { display: inline-flex; align-items: center; gap: 0.3rem; padding: 0.15rem 0.55rem; border-radius: 999px; font-size: 0.78rem; font-weight: 700; background: var(--brand-soft); color: var(--brand); }
 .b-accepted { background: var(--saffron-soft); color: var(--warn); }
 .b-paid { background: var(--info-soft); color: var(--info); }

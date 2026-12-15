@@ -25,7 +25,7 @@
           </span>
         </li>
       </ul>
-      <label class="row small"><input v-model="showArchived" type="checkbox" /> {{ t('archived') }}</label>
+      <label class="row small"><input v-model="showArchived" type="checkbox" class="sw" /> {{ t('archived') }}</label>
     </section>
 
     <section class="items">
@@ -41,13 +41,13 @@
           </div>
           <div class="ctl">
             <label class="switch" :title="t('available')">
-              <input type="checkbox" :checked="it.is_available" :disabled="it.is_archived" @change="flag(it, { is_available: $event.target.checked })" />
+              <input type="checkbox" class="sw" :checked="it.is_available" :disabled="it.is_archived" @change="flag(it, { is_available: $event.target.checked })" />
               <span>{{ it.is_available ? t('available') : t('unavailable') }}</span>
             </label>
             <div class="row">
               <button class="btn btn-sm" @click="editItem(it)">✎ {{ t('edit') }}</button>
-              <button v-if="!it.is_archived" class="btn btn-sm" @click="flag(it, { is_archived: true })">🗄 {{ t('archive') }}</button>
-              <button v-else class="btn btn-sm" @click="flag(it, { is_archived: false })">↩ {{ t('restore') }}</button>
+              <button v-if="!it.is_archived" class="btn btn-sm" @click="flag(it, { is_archived: true })">{{ t('archive') }}</button>
+              <button v-else class="btn btn-sm" @click="flag(it, { is_archived: false })">{{ t('restore') }}</button>
             </div>
           </div>
         </article>
@@ -60,7 +60,7 @@
         <h2>{{ catForm.id ? t('edit') : t('addCategory') }}</h2>
         <label class="field"><span>{{ t('name') }} (KG) *</span><input v-model="catForm.name_ky" type="text" required /></label>
         <label class="field"><span>{{ t('name') }} (RU)</span><input v-model="catForm.name_ru" type="text" /></label>
-        <label class="row"><input v-model="catForm.is_active" type="checkbox" /> {{ t('show') }}</label>
+        <label class="row"><input v-model="catForm.is_active" type="checkbox" class="sw" /> {{ t('show') }}</label>
         <div class="row">
           <button v-if="catForm.id" type="button" class="btn btn-danger" @click="delCat">{{ t('delete') }}</button>
           <div class="spacer" />
@@ -92,7 +92,7 @@
             <input v-model="itemForm.emoji" type="text" class="emoji" maxlength="4" aria-label="emoji" />
           </div>
         </div>
-        <label class="row"><input v-model="itemForm.is_available" type="checkbox" /> {{ t('available') }}</label>
+        <label class="row"><input v-model="itemForm.is_available" type="checkbox" class="sw" /> {{ t('available') }}</label>
         <div class="row"><div class="spacer" /><button type="button" class="btn" @click="itemForm = null">{{ t('close') }}</button><button class="btn btn-primary">{{ t('save') }}</button></div>
       </form>
     </div>
@@ -234,21 +234,27 @@ async function flag(it, flags) {
 .layout { display: grid; gap: 1rem; }
 @media (min-width: 900px) { .layout { grid-template-columns: 320px 1fr; align-items: start; } }
 .cats ul { list-style: none; padding: 0; margin: 0.5rem 0; }
-.cats li { display: flex; align-items: center; gap: 0.4rem; padding: 0.35rem 0.4rem; border-radius: 10px; cursor: pointer; border: 1px solid transparent; }
-.cats li.sel { background: var(--brand-soft); border-color: #ecc9ad; }
+.cats li { display: flex; align-items: center; gap: 0.4rem; padding: 0.35rem 0.4rem 0.35rem 0.6rem; border-radius: 10px; cursor: pointer; border: 1px solid transparent; transition: background 0.15s; }
+.cats li:hover { background: var(--bg); }
+.cats li.sel { background: var(--night); color: #fff; }
+.cats li.sel .muted, .cats li.sel .grip, .cats li.sel .btn-ghost { color: #c9cce0; }
 .cats li.off .nm { text-decoration: line-through; color: var(--muted); }
 .cats li.over { border-color: var(--brand); border-style: dashed; }
 .grip { cursor: grab; color: var(--muted); }
 .nm { flex: 1; font-weight: 600; }
 .mv { display: inline-flex; }
 .ilist { display: grid; gap: 0.6rem; }
-.irow { display: flex; gap: 0.8rem; align-items: center; padding: 0.7rem; flex-wrap: wrap; }
+.irow { display: grid; grid-template-columns: 64px 1fr auto; gap: 0.5rem 0.9rem; align-items: center; padding: 0.7rem; animation: pop-in 0.3s var(--ease-out) both; }
+@media (max-width: 560px) {
+  .irow { grid-template-columns: 64px 1fr; }
+  .ctl { grid-column: 1 / -1; flex-direction: row !important; justify-content: space-between; align-items: center !important; border-top: 1px solid var(--line); padding-top: 0.6rem; }
+}
 .irow.arch { opacity: 0.55; }
-.pic { width: 64px; height: 64px; border-radius: 10px; background: var(--brand-soft); display: grid; place-items: center; font-size: 2rem; overflow: hidden; flex: none; }
+.pic { width: 64px; height: 64px; border-radius: 12px; background: var(--saffron-soft); display: grid; place-items: center; font-size: 2rem; overflow: hidden; flex: none; }
 .pic img { width: 100%; height: 100%; object-fit: cover; }
-.body { flex: 1; min-width: 180px; }
-.price { font-weight: 800; }
+.body { min-width: 0; }
+.price { font-family: var(--font-display); font-weight: 600; margin-top: 0.2rem; }
 .ctl { display: flex; flex-direction: column; gap: 0.4rem; align-items: flex-end; }
-.switch { display: inline-flex; gap: 0.4rem; align-items: center; font-weight: 600; cursor: pointer; }
+.switch { display: inline-flex; gap: 0.5rem; align-items: center; font-weight: 600; font-size: 0.9rem; cursor: pointer; }
 .emoji { width: 64px !important; text-align: center; }
 </style>

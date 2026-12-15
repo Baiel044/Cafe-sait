@@ -9,13 +9,14 @@
             <td>{{ u.name }}</td>
             <td><code>{{ u.login }}</code></td>
             <td>
-              <select :value="u.role" :disabled="u.role === 'owner' && me?.role !== 'owner'" @change="update(u, { role: $event.target.value })">
+              <span v-if="u.role === 'owner' && me?.role !== 'owner'" class="badge b-role">{{ t('role_owner') }}</span>
+              <select v-else :value="u.role" @change="update(u, { role: $event.target.value })">
                 <option v-for="r in roles" :key="r" :value="r">{{ t('role_' + r) }}</option>
               </select>
             </td>
             <td><span class="badge" :class="u.is_active ? 'b-ready' : 'b-cancelled'">{{ u.is_active ? t('active') : t('blocked') }}</span></td>
             <td class="nowrap">
-              <button class="btn btn-sm" @click="pw = { user: u, value: '' }">🔑 {{ t('newPassword') }}</button>
+              <button class="btn btn-sm" @click="pw = { user: u, value: '' }">{{ t('newPassword') }}</button>
               <button class="btn btn-sm" :class="{ 'btn-danger': u.is_active }" @click="update(u, { is_active: !u.is_active })">{{ u.is_active ? t('block') : t('unblock') }}</button>
             </td>
           </tr>
@@ -102,4 +103,5 @@ async function changePw() {
 
 <style scoped>
 .tbl select { min-height: 34px; padding: 0.2rem 0.4rem; width: auto; }
+.b-role { background: var(--night); color: #fff; }
 </style>
