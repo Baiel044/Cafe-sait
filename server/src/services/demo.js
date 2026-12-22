@@ -8,7 +8,7 @@ import { dayKey, addDays, startOfDayTs, HOUR } from '../../../shared/time.js';
 import { getSettings } from './settings.js';
 import { shiftTotals } from './reports.js';
 
-export async function generateDemoHistory(user, days = 45) {
+export async function generateDemoHistory(user, days = 60) {
   let seed = 42;
   const rnd = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648;
   const s = await getSettings();
@@ -83,7 +83,7 @@ export async function generateDemoHistory(user, days = 45) {
             payment_method: method,
             status: cancelled ? 'cancelled' : 'paid',
             total_amount: dec(total),
-            source: 'demo',
+            source: k % 5 < 2 ? 'site' : 'cashier',
             is_demo: true,
             created_at: new Date(created),
             updated_at: new Date(created + 20 * 60_000),

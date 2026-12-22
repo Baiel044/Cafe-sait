@@ -56,6 +56,6 @@ export const api = {
   reportOrders: withToken((t, q) => server.reportOrders(t, q)),
   exportReport: null, // демодо экспорт браузерде жасалат
   listStaff: withToken((t) => server.listStaff(t)),
-  generateDemoHistory: withToken((t) => server.generateDemoHistory(t, 45)),
+  generateDemoHistory: withToken((t) => server.generateDemoHistory(t, 60)),
   resetDemo: () => server.reset(),
 };

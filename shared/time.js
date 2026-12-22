@@ -27,6 +27,8 @@ export function addDays(key, n) {
  * Мезгилдин чектери жана салыштыруу үчүн мурунку мезгил.
  * day   — бүгүн 00:00 → азыр; мурунку: кечээ ошол эле убакытка чейин
  * week  — акыркы 7 күн; мурунку: андан мурунку 7 күн (ошол эле узундук)
+ * days30 — акыркы 30 күн; мурунку: андан мурунку 30 күн
+ * year  — акыркы 12 ай (ушул ай менен); мурунку: бир жыл мурунку ошол эле мезгил
  * month — ушул айдын 1-күнү → азыр; мурунку: өткөн айдын ошол эле бөлүгү
  */
 export function periodRange(period, now = Date.now(), dayStartHour = 0) {
@@ -35,9 +37,23 @@ export function periodRange(period, now = Date.now(), dayStartHour = 0) {
   if (period === 'day') {
     return { from: today0, to: now, prevFrom: today0 - DAY, prevTo: now - DAY };
   }
-  if (period === 'week') {
-    const from = today0 - 6 * DAY;
-    return { from, to: now, prevFrom: from - 7 * DAY, prevTo: now - 7 * DAY };
+  if (period === 'week' || period === 'days30') {
+    const n = period === 'week' ? 7 : 30;
+    const from = today0 - (n - 1) * DAY;
+    return { from, to: now, prevFrom: from - n * DAY, prevTo: now - n * DAY };
+  }
+  if (period === 'year') {
+    const [y, m, d] = today.split('-').map(Number);
+    const start = (year, month, day) =>
+      startOfDayTs(new Date(Date.UTC(year, month, day)).toISOString().slice(0, 10), dayStartHour);
+    // 29-февраль → өткөн жылы 28-февраль
+    const prevDay = Math.min(d, new Date(Date.UTC(y - 1, m, 0)).getUTCDate());
+    return {
+      from: start(y, m - 12, 1),
+      to: now,
+      prevFrom: start(y - 1, m - 12, 1),
+      prevTo: start(y - 1, m - 1, prevDay) + (now - today0),
+    };
   }
   if (period === 'month') {
     const [y, m] = today.split('-').map(Number);

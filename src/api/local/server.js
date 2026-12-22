@@ -773,7 +773,7 @@ export class LocalServer {
   }
 
   // ================= REPORTS (ээси) =================
-  /** GET /reports/summary?period=day|week|month */
+  /** GET /reports/summary?period=day|week|days30|month|year */
   async reportSummary(token, period) {
     await this.ready;
     const db = this.#db();
@@ -845,7 +845,7 @@ export class LocalServer {
 
   // ================= ДЕМО МААЛЫМАТ =================
   /** Отчетторду көрсөтүү үчүн акыркы N күндүн тарыхын түзөт (кокус, бирок туруктуу). */
-  async generateDemoHistory(token, days = 45) {
+  async generateDemoHistory(token, days = 60) {
     await this.ready;
     this.#tx((db) => {
       const user = this.#auth(db, token, ['owner']);
@@ -908,7 +908,7 @@ export class LocalServer {
             status: cancelled ? 'cancelled' : 'paid',
             total_amount: total,
             items: lines,
-            source: 'demo',
+            source: k % 5 < 2 ? 'site' : 'cashier',
             created_by: null,
             created_at: created,
             updated_at: created + 20 * 60_000,
