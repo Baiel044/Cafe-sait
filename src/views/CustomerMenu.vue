@@ -107,6 +107,11 @@
         </nav>
         <button type="button" class="to-top" @click="toTop">{{ t('toTop') }} <span aria-hidden="true">↑</span></button>
       </div>
+      <address class="container sf-author">
+        <span>{{ t('madeBy') }} <b>{{ AUTHOR.name }}</b></span>
+        <a class="num" :href="'tel:' + AUTHOR.phone.replace(/\s/g, '')">{{ AUTHOR.phone }}</a>
+        <a :href="'mailto:' + AUTHOR.email">{{ AUTHOR.email }}</a>
+      </address>
       <p v-if="isDemo" class="container demo-note small">{{ t('demoBanner') }}</p>
     </footer>
 
@@ -209,6 +214,7 @@ import { t, catName, locale } from '../i18n.js';
 import { formatSom, mul } from '../utils/money.js';
 import { qrDataUrl } from '../utils/qr.js';
 import { toastError } from '../utils/toast.js';
+import { AUTHOR } from '../data/author.js';
 import { customerOrderSchema } from '../../shared/schemas.js';
 import LangSwitch from '../components/LangSwitch.vue';
 import DishSheet from '../components/DishSheet.vue';
@@ -526,6 +532,7 @@ svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; 
 .tabs { position: relative; flex: 1; min-width: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.35rem; }
 .tabs button { position: relative; min-height: 42px; border: 0; background: none; padding: 0.2rem 0.6rem; border-radius: 10px; font: inherit; font-weight: 700; line-height: 1.15; color: var(--ink); cursor: pointer; overflow-wrap: anywhere; transition: color 0.2s, background 0.2s; box-shadow: inset 0 0 0 1px var(--line); }
 .tabs button.on { color: #fff; box-shadow: none; }
+@media (max-width: 359px) { .tabs button { padding: 0.2rem; font-size: 0.92rem; } }
 .tabs button:not(.on):hover { background: var(--bg); }
 .pill { position: absolute; left: 0; top: 0; border-radius: 10px; background: var(--night); transition: transform 0.32s var(--ease-out), width 0.32s var(--ease-out), height 0.32s var(--ease-out); }
 @media (min-width: 620px) { .tabs { display: flex; flex-wrap: wrap; } .tabs button { padding: 0.2rem 1.1rem; } }
@@ -658,6 +665,12 @@ form .go { margin-top: 1.3rem; }
 .to-top { margin-left: auto; background: transparent; color: #fff; border: 1px solid #4a5078; border-radius: 10px; min-height: 40px; padding: 0.4rem 0.9rem; font: inherit; font-weight: 700; cursor: pointer; transition: background 0.2s; }
 .to-top:hover { background: var(--night-2); }
 .to-top:focus-visible, .site-foot a:focus-visible { outline: 2px solid var(--saffron); outline-offset: 3px; border-radius: 4px; }
+/* Жогорку «Чалуу» кафенин номери, бул болсо сайтты жасаган адамдыкы, ошондуктан майда жана өзүнчө */
+.sf-author { display: flex; flex-wrap: wrap; align-items: center; gap: 0 1.5rem; padding-top: 0; padding-bottom: 0.7rem; font-style: normal; font-size: 0.9rem; color: #c9cce0; }
+.sf-author b { color: #fff; font-weight: 700; }
+.sf-author a { display: inline-flex; align-items: center; min-height: 44px; color: #c9cce0; text-decoration: none; }
+.sf-author a:hover { color: #fff; text-decoration: underline; text-underline-offset: 3px; }
+@media (max-width: 639px) { .sf-author span { width: 100%; padding-top: 0.4rem; } }
 .demo-note { color: #9a9fbd; padding-top: 0; padding-bottom: 0.4rem; margin: 0 auto; }
 /* Телефондо аталыш менен «Өйдө» бир катарда, шилтемелер астында */
 @media (max-width: 639px) { .sf-links { order: 3; width: 100%; } }
