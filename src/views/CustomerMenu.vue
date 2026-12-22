@@ -45,7 +45,7 @@
         <div class="items">
           <article v-for="it in itemsOf(c.id)" :key="it.id" class="item" :class="{ off: !it.is_available, incart: cart.qtyOf(it.id) }">
             <div class="pic" :class="'tone-' + (((c.sort_order ?? c.id) - 1) % 4)">
-              <img v-if="it.image_url" :src="it.image_url" :alt="it.name" loading="lazy" decoding="async" @load="(e) => e.target.classList.add('in')" />
+              <img v-if="it.image_url" :src="it.image_url" :alt="it.name" loading="lazy" decoding="async" @load="(e) => e.target.classList.add('in')" @error="it.image_url = null" />
               <span v-else class="emoji" aria-hidden="true">{{ it.emoji }}</span>
               <span v-if="!it.is_available" class="na">{{ t('unavailable') }}</span>
             </div>
@@ -83,6 +83,7 @@
         <div class="sf-brand">
           <p class="sf-name">{{ cafe.name }}</p>
           <p class="sf-tag">{{ t('tagline') }}</p>
+          <p class="sf-tag"><a href="./photo-credits.html" target="_blank" rel="noopener" style="color: inherit">{{ t('photoCredits') }}</a></p>
         </div>
         <dl class="sf-cols">
           <div v-if="cafe.address">
