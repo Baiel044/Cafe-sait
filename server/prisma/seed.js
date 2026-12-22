@@ -79,6 +79,7 @@ export async function seed(db = prisma, { withMenu = true } = {}) {
         weight: i.weight,
         price: i.price.toFixed(2),
         emoji: i.emoji,
+        image_url: i.image_url,
       })),
     });
     for (const t of ['categories', 'menu_items'])

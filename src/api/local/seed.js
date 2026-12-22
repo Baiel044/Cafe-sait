@@ -8,7 +8,7 @@ export const DEMO_USERS = [
   { name: 'Нурлан (ашпозчу)', login: 'cook', password: 'cook123', role: 'cook' },
 ];
 
-export const DB_VERSION = 2;
+export const DB_VERSION = 3;
 
 const menuItemFrom = (i, id = i.id) => ({
   id,
@@ -16,7 +16,7 @@ const menuItemFrom = (i, id = i.id) => ({
   name: i.name,
   description: i.description || '',
   price: i.price,
-  image_url: null,
+  image_url: i.image_url || null,
   emoji: i.emoji || '🍽️',
   weight: i.weight || '',
   is_available: true,
@@ -26,6 +26,7 @@ const menuItemFrom = (i, id = i.id) => ({
 /**
  * Браузерде мурунку версиядан калган демо базаны жаңыртат. Өзгөрсө true кайтарат.
  * v2: «Байэл» аталышы; жаңы тамактар; төлөм акырында (мурун төлөнгөн заказдар — 'paid').
+ * v3: сүрөтү жок баштапкы тамактарга сүрөт (админ жүктөгөн сүрөткө тийбейт).
  */
 export function migrateDb(db, menu = menuJson) {
   if ((db.version || 1) >= DB_VERSION) return false;
@@ -41,6 +42,8 @@ export function migrateDb(db, menu = menuJson) {
     db.seq.menu_items = Math.max(db.seq.menu_items, ...db.menu_items.map((x) => x.id)) + 1;
     db.menu_items.push(menuItemFrom(i, db.seq.menu_items));
   }
+  const photos = new Map(menu.items.map((i) => [i.name, i.image_url]));
+  for (const i of db.menu_items) if (!i.image_url && photos.get(i.name)) i.image_url = photos.get(i.name);
   // Эски жолдо 'paid','cooking','ready','served' заказдар төлөнүп бүткөн — эми алардын акыркы статусу 'paid'
   for (const o of db.orders) if (['cooking', 'ready', 'served'].includes(o.status) && o.paid_at) o.status = 'paid';
   db.version = DB_VERSION;

@@ -243,4 +243,16 @@ describe('браузердеги эски демо базаны жаңыртуу
     expect(db.orders.map((o) => o.status)).toEqual(['accepted', 'paid', 'paid']);
     expect(migrateDb(db)).toBe(false);
   });
+
+  it('v2 → v3: сүрөтү жок тамактарга сүрөт, админдики сакталат', async () => {
+    const { createInitialDb, migrateDb } = await import('../src/api/local/seed.js');
+    const db = await createInitialDb(now);
+    expect(db.menu_items.every((i) => i.image_url?.startsWith('https://'))).toBe(true);
+    db.version = 2;
+    for (const i of db.menu_items) i.image_url = null;
+    db.menu_items[0].image_url = 'data:image/webp;base64,AAAA';
+    expect(migrateDb(db)).toBe(true);
+    expect(db.menu_items[0].image_url).toBe('data:image/webp;base64,AAAA');
+    expect(db.menu_items.slice(1).every((i) => i.image_url)).toBe(true);
+  });
 });
