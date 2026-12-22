@@ -3,7 +3,7 @@
 import { Prisma } from '@prisma/client';
 import { prisma } from '../db.js';
 import { periodRange, dayKey, addDays, startOfDayTs } from '../../../shared/time.js';
-import { round2, sum } from '../../../shared/money.js';
+import { round2, sub, sum } from '../../../shared/money.js';
 import { getSettings } from './settings.js';
 
 export function pctChange(cur, prev) {
@@ -28,6 +28,9 @@ export async function summary(from, to, db = prisma) {
     count += r.cnt;
   }
   const turnover = sum(Object.values(byMethod));
+  // Сайттан өзү заказ бергендер жана кассадан алынгандар
+  const [src] =
+    await db.$queryRaw`SELECT COALESCE(SUM(p.amount) FILTER (WHERE o.source = 'site'), 0) AS site ${paidJoin(from, to)}`;
   const [c] =
     await db.$queryRaw`SELECT COUNT(*)::int AS cnt, COALESCE(SUM(total_amount), 0) AS total FROM orders
     WHERE status = 'cancelled' AND cancelled_at BETWEEN ${new Date(from)} AND ${new Date(to)}`;
@@ -39,6 +42,7 @@ export async function summary(from, to, db = prisma) {
     orders: count,
     average: count ? round2(turnover / count) : 0,
     by_method: byMethod,
+    by_source: { site: n(src.site), cashier: sub(turnover, n(src.site)) },
     cancelled: { count: c.cnt, amount: n(c.total) },
     refunded: { count: r.cnt, amount: n(r.total) },
   };
