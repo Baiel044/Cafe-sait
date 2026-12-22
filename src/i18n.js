@@ -49,7 +49,7 @@ const ky = {
   byCashier: 'Кассирлер боюнча сатуу', from: 'Баштап', to: 'Чейин', apply: 'Көрсөтүү', exportXlsx: 'Excel', exportPdf: 'PDF',
   qty: 'Саны', sum: 'Суммасы', date: 'Күнү', time: 'Убактысы', status: 'Статусу', method: 'Ыкмасы', opened: 'Ачылды',
   closed: 'Жабылды', expectedCash: 'Кассада болушу керек', difference: 'Айырма', zReport: 'Z-отчёт', xReport: 'X-отчёт',
-  demoData: 'Демо тарых түзүү (60 күн)', resetDemo: 'Демону баштапкы абалга келтирүү', confirmReset: 'Бардык маалымат өчөт. Улантасызбы?',
+  demoData: 'Демо тарых түзүү (45 күн)', resetDemo: 'Демону баштапкы абалга келтирүү', confirmReset: 'Бардык маалымат өчөт. Улантасызбы?',
   demoBanner: 'Демо: маалымат ушул браузерде гана сакталат. Касса, кухня жана админди башка өтмөктөрдө ачыңыз.',
   demoAccounts: 'Демо аккаунттар', soundOn: 'Үн күйгүзүү', required: 'Милдеттүү талаа', error: 'Ката',
   refundNeedsOwner: 'Кайтаруу ээсинин же админдин уруксаты менен гана', orderList: 'Заказдардын тизмеси',
@@ -60,14 +60,6 @@ const ky = {
   oldValue: 'Мурунку', newValue: 'Жаңы', entity: 'Объект', walkIn: 'Кассадан', changeDue: 'Кайтарылуучу акча',
   openShiftFirst: 'Адегенде сменаны ачыңыз', printReceipt: 'Чекти басуу', reprint: 'Кайра басуу',
   tables_count: 'стол', scanToOrder: 'Сканерлеп, заказ бериңиз', emptyCategory: 'Бул категорияда позиция жок',
-  income: 'Доход', inc_day: 'Бүгүнкү доход', inc_week: '7 күндүк доход', inc_days30: '30 күндүк доход', inc_year: 'Жылдык доход',
-  p_day: 'Бүгүн', p_week: '7 күн', p_days30: '30 күн', p_year: 'Жыл', period: 'Мезгил',
-  vs_day: 'кечээ ушул убакытка карата', vs_week: 'мурунку 7 күнгө карата', vs_days30: 'мурунку 30 күнгө карата', vs_year: 'өткөн жылдын ушул мезгилине карата',
-  updatedAt: 'Жаңыртылды', refreshBtn: 'Жаңылоо', srcSite: 'Онлайн', srcCashier: 'Кассадан', was: 'мурун', paidOrders: 'Төлөнгөн',
-  cancelRate: 'Жокко чыгаруу', cancelHint: 'Бардык заказдан', perOrder: 'Бир заказга', ppShort: 'п.п.',
-  revHour: 'Саат боюнча доход', revDay: 'Күн боюнча доход', revMonth: 'Ай боюнча доход', notFinished: 'азырынча бүтө элек',
-  lastOrders: 'Акыркы заказдар', lastOrdersHint: 'акыркы 7 күн', findOrder: 'Кардар же сумма', found: 'Табылды', nothingFound: 'Мындай заказ жок. Атын же сумманы текшериңиз.',
-  showAll: 'Баарын көрсөтүү', collapse: 'Жыйноо', yesterday: 'Кечээ', byHourRange: 'Саат боюнча оборот', up: 'Өсүш', down: 'Төмөндөө',
 };
 
 const ru = {
@@ -112,7 +104,7 @@ const ru = {
   byCashier: 'Продажи по кассирам', from: 'С', to: 'По', apply: 'Показать', exportXlsx: 'Excel', exportPdf: 'PDF',
   qty: 'Кол-во', sum: 'Сумма', date: 'Дата', time: 'Время', status: 'Статус', method: 'Способ', opened: 'Открыта',
   closed: 'Закрыта', expectedCash: 'Должно быть в кассе', difference: 'Разница', zReport: 'Z-отчёт', xReport: 'X-отчёт',
-  demoData: 'Создать демо-историю (60 дней)', resetDemo: 'Сбросить демо', confirmReset: 'Все данные будут удалены. Продолжить?',
+  demoData: 'Создать демо-историю (45 дней)', resetDemo: 'Сбросить демо', confirmReset: 'Все данные будут удалены. Продолжить?',
   demoBanner: 'Демо: данные хранятся только в этом браузере. Откройте кассу, кухню и админку в других вкладках.',
   demoAccounts: 'Демо-аккаунты', soundOn: 'Включить звук', required: 'Обязательное поле', error: 'Ошибка',
   refundNeedsOwner: 'Возврат только с разрешения владельца или админа', orderList: 'Список заказов',
@@ -123,14 +115,6 @@ const ru = {
   oldValue: 'Было', newValue: 'Стало', entity: 'Объект', walkIn: 'С кассы', changeDue: 'Сдача',
   openShiftFirst: 'Сначала откройте смену', printReceipt: 'Печать чека', reprint: 'Повторить печать',
   tables_count: 'столов', scanToOrder: 'Отсканируйте, чтобы заказать', emptyCategory: 'В этой категории нет позиций',
-  income: 'Доход', inc_day: 'Доход за сегодня', inc_week: 'Доход за 7 дней', inc_days30: 'Доход за 30 дней', inc_year: 'Доход за год',
-  p_day: 'Сегодня', p_week: '7 дней', p_days30: '30 дней', p_year: 'Год', period: 'Период',
-  vs_day: 'к вчерашнему дню на это же время', vs_week: 'к предыдущим 7 дням', vs_days30: 'к предыдущим 30 дням', vs_year: 'к тому же периоду год назад',
-  updatedAt: 'Обновлено', refreshBtn: 'Обновить', srcSite: 'Онлайн', srcCashier: 'С кассы', was: 'было', paidOrders: 'Оплаченные',
-  cancelRate: 'Отмены', cancelHint: 'От всех заказов', perOrder: 'На один заказ', ppShort: 'п.п.',
-  revHour: 'Доход по часам', revDay: 'Доход по дням', revMonth: 'Доход по месяцам', notFinished: 'ещё не закончен',
-  lastOrders: 'Последние заказы', lastOrdersHint: 'за 7 дней', findOrder: 'Клиент или сумма', found: 'Найдено', nothingFound: 'Такого заказа нет. Проверьте имя или сумму.',
-  showAll: 'Показать все', collapse: 'Свернуть', yesterday: 'Вчера', byHourRange: 'Оборот по часам', up: 'Рост', down: 'Падение',
 };
 
 const errors = {

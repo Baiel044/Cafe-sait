@@ -326,12 +326,6 @@ describe('смена жана отчеттор', () => {
     const s = (await http.get(API + '/reports/summary?period=day').set(auth(tok.owner))).body;
     expect(s.current).toMatchObject({ turnover: 1980, orders: 3, average: 660 });
     expect(s.current.by_method).toEqual({ cash: 660, card: 660, qr: 660 });
-    expect(s.current.by_source).toEqual({ site: 1980, cashier: 0 });
-    for (const period of ['days30', 'year']) {
-      const p = await http.get(`${API}/reports/summary?period=${period}`).set(auth(tok.owner));
-      expect(p.status).toBe(200);
-      expect(p.body.current.turnover).toBe(1980);
-    }
     expect(s.current.cancelled).toEqual({ count: 1, amount: 660 });
 
     const zpdf = await http
@@ -438,7 +432,7 @@ describe('смена жана отчеттор', () => {
     expect(s.current.orders).toBeGreaterThan(50);
     expect(s.previous.turnover).toBeGreaterThan(0);
     const shifts = (await http.get(API + '/shifts').set(auth(tok.owner))).body;
-    expect(shifts.length).toBe(60);
+    expect(shifts.length).toBe(45);
     expect(shifts.every((x) => x.z_report.difference === 0)).toBe(true);
   });
 });
