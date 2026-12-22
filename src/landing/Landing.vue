@@ -26,7 +26,7 @@
             <p class="lead">{{ c.lead }}</p>
             <div class="acts">
               <a class="cta" href="#contact">{{ c.cta }}</a>
-              <a class="ghost" href="./" target="_blank" rel="noopener">{{ c.demo }}</a>
+              <a class="ghost" href="./#/" target="_blank" rel="noopener">{{ c.demo }}</a>
             </div>
             <a v-if="promo" class="offer" href="#price"><b>{{ c.promo }} {{ promo.untilText[locale] }}:</b><span>{{ c.promoLine(money(promo.setup), money(PRICE.setup)) }}</span></a>
           </div>
@@ -132,7 +132,7 @@
     <footer class="foot">
       <div class="w foot-in">
         <span>© 2026 {{ c.brand }}</span>
-        <a href="./" target="_blank" rel="noopener">{{ c.liveMenu }}</a>
+        <a href="./#/" target="_blank" rel="noopener">{{ c.liveMenu }}</a>
         <a href="./photo-credits.html" target="_blank" rel="noopener">{{ c.credits }}</a>
         <button type="button" @click="privacyEl.showModal()">{{ c.privacy }}</button>
         <a :href="waUrl()" target="_blank" rel="noopener">WhatsApp</a>
