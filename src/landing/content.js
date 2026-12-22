@@ -6,7 +6,7 @@ import admin from './shots/admin.webp';
 import owner from './shots/owner.webp';
 
 export const PHONE = '+996 508 185 838';
-export const PRICE = { setup: 15000, monthly: 5000, trialDays: 7 };
+export const PRICE = { setup: 25000, monthly: 5000, trialDays: 7 };
 
 const shots = { menu, kitchen, cashier, admin, owner };
 const withShots = (list) => list.map((m) => ({ ...m, img: shots[m.id] }));
