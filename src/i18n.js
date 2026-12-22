@@ -18,7 +18,7 @@ const ky = {
   placeOrder: 'Заказ берүү', back: 'Артка', orderNo: 'Заказ №', notAccepting: 'Азыр заказ кабыл алынбайт',
   st_accepted: 'Кабыл алынды', st_paid: 'Төлөндү', st_cooking: 'Даярдалууда', st_ready: 'Даяр',
   st_served: 'Берилди', st_cancelled: 'Жокко чыгарылды', st_refunded: 'Кайтарылды', st_new: 'Жаңы',
-  statusTitle: 'Заказдын статусу', newOrder: 'Жаңы заказ', toMenu: 'Менюга', readyMsg: 'Заказыңыз даяр! Кассадан алыңыз.',
+  statusTitle: 'Заказдын статусу', newOrder: 'Жаңы заказ', toMenu: 'Менюга',
   payAtDeskMsg: 'Кассага барып, заказдын номерин айтып төлөңүз.',
   tagline: 'Кыргыз ашканасы', photoCredits: 'Сүрөттөрдүн авторлору', openNow: 'Азыр ачык', closedNow: 'Азыр жабык', itemsCount: 'тамак', addToCart: 'Себетке кошуу', yourOrder: 'Себетти ачуу',
   openMap: 'Картадан ачуу', toTop: 'Өйдө', weAreOpen: 'Азыр ачыкпыз', weAreClosed: 'Азыр жабыкпыз', callUs: 'Чалуу',
@@ -60,6 +60,10 @@ const ky = {
   oldValue: 'Мурунку', newValue: 'Жаңы', entity: 'Объект', walkIn: 'Кассадан', changeDue: 'Кайтарылуучу акча',
   openShiftFirst: 'Адегенде сменаны ачыңыз', printReceipt: 'Чекти басуу', reprint: 'Кайра басуу',
   tables_count: 'стол', scanToOrder: 'Сканерлеп, заказ бериңиз', emptyCategory: 'Бул категорияда позиция жок',
+  unavailableNow: 'Бул тамак азыр жок', tableWord: 'Стол', tableFromQr: 'стол, QR-коддон белгиленди', closeSearch: 'Издөөнү жабуу', nothingFound: 'Мындай тамак жок. Башка сөз менен издеп көрүңүз.', clearSearch: 'Издөөнү тазалоо',
+  cartHint: 'Менюдан тамак тандаңыз, ал ушул жерге түшөт.', errName: 'Атыңызды жазыңыз, кеминде 2 тамга', errPhone: 'Номерди толук жазыңыз, мисалы 0555\u00a0123\u00a0456', errTable: 'Столдун номерин жазыңыз',
+  now_accepted: 'Заказыңыз кабыл алынды', now_cooking: 'Тамагыңыз даярдалып жатат', now_ready: 'Тамагыңыз даяр', now_served: 'Тамагыңыз берилди', now_paid: 'Төлөндү, рахмат', now_cancelled: 'Заказ жокко чыгарылды', now_refunded: 'Акчаңыз кайтарылды',
+  next_accepted: 'Кийинкиси: даярдалат. Барак өзү жаңырат.', next_cooking: 'Кийинкиси: даяр болот. Барак өзү жаңырат.', next_ready: 'Кассадан алыңыз.', next_cancelled: 'Суроо болсо, кассирге кайрылыңыз.', orderMore: 'Дагы заказ берүү', orderNotFound: 'Мындай заказ табылган жок. Шилтемени текшериңиз же менюга кайтыңыз.', orderSteps: 'Заказдын кадамдары',
 };
 
 const ru = {
@@ -73,7 +77,7 @@ const ru = {
   placeOrder: 'Заказать', back: 'Назад', orderNo: 'Заказ №', notAccepting: 'Сейчас заказы не принимаются',
   st_accepted: 'Принят', st_paid: 'Оплачен', st_cooking: 'Готовится', st_ready: 'Готов',
   st_served: 'Выдан', st_cancelled: 'Отменён', st_refunded: 'Возврат', st_new: 'Новый',
-  statusTitle: 'Статус заказа', newOrder: 'Новый заказ', toMenu: 'В меню', readyMsg: 'Ваш заказ готов! Заберите на кассе.',
+  statusTitle: 'Статус заказа', newOrder: 'Новый заказ', toMenu: 'В меню',
   payAtDeskMsg: 'Подойдите к кассе, назовите номер заказа и оплатите.',
   tagline: 'Кыргызская кухня', photoCredits: 'Авторы фотографий', openNow: 'Сейчас открыто', closedNow: 'Сейчас закрыто', itemsCount: 'блюд', addToCart: 'Добавить в корзину', yourOrder: 'Открыть корзину',
   openMap: 'Открыть на карте', toTop: 'Наверх', weAreOpen: 'Сейчас открыто', weAreClosed: 'Сейчас закрыто', callUs: 'Позвонить',
@@ -115,6 +119,10 @@ const ru = {
   oldValue: 'Было', newValue: 'Стало', entity: 'Объект', walkIn: 'С кассы', changeDue: 'Сдача',
   openShiftFirst: 'Сначала откройте смену', printReceipt: 'Печать чека', reprint: 'Повторить печать',
   tables_count: 'столов', scanToOrder: 'Отсканируйте, чтобы заказать', emptyCategory: 'В этой категории нет позиций',
+  unavailableNow: 'Этого блюда сейчас нет', tableWord: 'Стол', tableFromQr: 'стол, определён по QR-коду', closeSearch: 'Закрыть поиск', nothingFound: 'Такого блюда нет. Попробуйте другое слово.', clearSearch: 'Очистить поиск',
+  cartHint: 'Выберите блюдо в меню, оно появится здесь.', errName: 'Напишите имя, хотя бы 2 буквы', errPhone: 'Напишите номер полностью, например 0555\u00a0123\u00a0456', errTable: 'Напишите номер стола',
+  now_accepted: 'Заказ принят', now_cooking: 'Ваше блюдо готовится', now_ready: 'Ваш заказ готов', now_served: 'Заказ выдан', now_paid: 'Оплачено, спасибо', now_cancelled: 'Заказ отменён', now_refunded: 'Деньги возвращены',
+  next_accepted: 'Дальше: готовим. Страница обновится сама.', next_cooking: 'Дальше: готово. Страница обновится сама.', next_ready: 'Заберите на кассе.', next_cancelled: 'Если есть вопросы, обратитесь к кассиру.', orderMore: 'Заказать ещё', orderNotFound: 'Такого заказа нет. Проверьте ссылку или вернитесь в меню.', orderSteps: 'Этапы заказа',
 };
 
 const errors = {

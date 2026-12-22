@@ -16,10 +16,10 @@ export const useCart = defineStore('cart', {
     persist() {
       localStorage.setItem(KEY, JSON.stringify(this.lines));
     },
-    add(item) {
+    add(item, n = 1) {
       const l = this.lines.find((x) => x.id === item.id);
-      if (l) l.quantity = Math.min(99, l.quantity + 1);
-      else this.lines.push({ id: item.id, name: item.name, price: item.price, emoji: item.emoji, quantity: 1 });
+      if (l) l.quantity = Math.min(99, l.quantity + n);
+      else this.lines.push({ id: item.id, name: item.name, price: item.price, emoji: item.emoji, quantity: n });
       this.persist();
     },
     dec(id) {
