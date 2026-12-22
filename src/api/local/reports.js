@@ -1,6 +1,6 @@
 // Отчеттордун таза функциялары. Оборотко төлөнгөн заказдар гана кирет;
 // жокко чыгарылган жана кайтарылгандар кирбейт.
-import { sum, sub, toCents, fromCents, round2 } from '../../utils/money.js';
+import { sum, toCents, fromCents, round2 } from '../../utils/money.js';
 import { dayKey, hourOf, addDays, startOfDayTs } from '../../utils/time.js';
 
 const EXCLUDED = new Set(['cancelled', 'refunded']);
@@ -19,8 +19,6 @@ export function summary(db, from, to) {
   const count = rows.length;
   const byMethod = { cash: 0, card: 0, qr: 0 };
   for (const r of rows) byMethod[r.payment.method] = sum([byMethod[r.payment.method], r.payment.amount]);
-  // Сайттан өзү заказ бергендер жана кассадан алынгандар
-  const site = sum(rows.filter((r) => r.order.source === 'site').map((r) => r.payment.amount));
   const cancelled = db.orders.filter(
     (o) => o.status === 'cancelled' && o.cancelled_at >= from && o.cancelled_at <= to,
   );
@@ -30,7 +28,6 @@ export function summary(db, from, to) {
     orders: count,
     average: count ? round2(turnover / count) : 0,
     by_method: byMethod,
-    by_source: { site, cashier: sub(turnover, site) },
     cancelled: { count: cancelled.length, amount: sum(cancelled.map((o) => o.total_amount)) },
     refunded: { count: refunds.length, amount: sum(refunds.map((r) => r.amount)) },
   };

@@ -75,18 +75,6 @@ describe('time', () => {
     expect(dayKey(m.from)).toBe('2026-12-01');
     expect(dayKey(m.prevFrom)).toBe('2026-11-01');
   });
-  it('30 күн жана жыл: мурунку мезгил ошол эле убакытка чейин', () => {
-    const at = Date.UTC(2026, 11, 22, 8, 0); // 14:00 Бишкек
-    const d = periodRange('days30', at);
-    expect(dayKey(d.from)).toBe('2026-11-23');
-    expect(dayKey(d.prevFrom)).toBe('2026-10-24');
-    expect(d.prevTo).toBe(at - 30 * 24 * 3600 * 1000);
-    const y = periodRange('year', at);
-    expect([dayKey(y.from), dayKey(y.prevFrom)]).toEqual(['2026-01-01', '2025-01-01']);
-    expect(y.prevTo).toBe(Date.UTC(2025, 11, 22, 8, 0));
-    const leap = periodRange('year', Date.UTC(2028, 1, 29, 8, 0));
-    expect([dayKey(leap.from), dayKey(leap.prevTo)]).toEqual(['2027-03-01', '2027-02-28']);
-  });
 });
 
 describe('заказдын жолу', () => {
@@ -183,7 +171,6 @@ describe('смена жана отчеттор', () => {
     expect(s.current.turnover).toBe(1980);
     expect(s.current.orders).toBe(3);
     expect(s.current.average).toBe(660);
-    expect(s.current.by_source).toEqual({ site: 1980, cashier: 0 });
     expect(s.current.cancelled.count).toBe(1);
   });
 

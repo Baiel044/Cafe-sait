@@ -32,7 +32,7 @@ export function reportRoutes({ config }) {
   r.get(
     '/reports/summary',
     ah(async (req, res) => {
-      const { period } = parse(z.object({ period: z.enum(['day', 'week', 'month', 'days30', 'year']) }), req.query);
+      const { period } = parse(z.object({ period: z.enum(['day', 'week', 'month']) }), req.query);
       send(res, await R.reportSummary(period));
     }),
   );
@@ -105,7 +105,7 @@ export function reportRoutes({ config }) {
     '/dev/demo-history',
     ah(async (req, res) => {
       if (!config.enableDemo) return res.status(404).json({ error: 'not_found' });
-      await generateDemoHistory(req.user, 60);
+      await generateDemoHistory(req.user, 45);
       res.status(204).end();
     }),
   );

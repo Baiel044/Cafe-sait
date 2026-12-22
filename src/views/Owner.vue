@@ -1,94 +1,64 @@
 <template>
-  <div class="owner">
-    <StaffBar :title="cafeName || t('owner')">
-      <template v-if="tab === 'dashboard'">
-        <label class="search">
-          <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
-          <input v-model="q" type="search" :placeholder="t('findOrder')" :aria-label="t('findOrder')" />
-        </label>
-        <button class="btn btn-sm refresh" :disabled="loading" @click="loadDashboard">
-          <svg class="ic" :class="{ turning: loading }" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14.3-4L3 10M3 4v6h6M4 13a8 8 0 0 0 14.3 4l2.7-3m0 6v-6h-6" /></svg>
-          {{ t('refreshBtn') }}
-        </button>
-      </template>
-    </StaffBar>
+  <div>
+    <StaffBar :title="t('owner')" />
     <div class="container">
-      <div class="row tabs">
+      <div class="row head">
         <div class="seg">
           <button v-for="tb in ['dashboard', 'reports', 'shifts']" :key="tb" :class="{ on: tab === tb }" @click="tab = tb">{{ t(tb) }}</button>
         </div>
         <div class="spacer" />
-        <button class="btn btn-sm" @click="demo">{{ t('demoData') }}</button>
+        <button class="btn btn-sm" @click="demo">🧪 {{ t('demoData') }}</button>
       </div>
 
-      <!-- ============ ДАШБОРД ============ -->
-      <template v-if="tab === 'dashboard' && summ && rep">
-        <div class="title-row">
-          <div>
-            <h1>{{ t('inc_' + summ.period) }}</h1>
-            <p class="small muted">{{ rangeText }}. <span class="nowrap">{{ t('updatedAt') }}: {{ formatTime(updatedAt) }}</span></p>
-          </div>
-          <div class="seg periods" role="group" :aria-label="t('period')">
-            <button v-for="p in PERIODS" :key="p" :class="{ on: period === p }" :aria-pressed="period === p" @click="period = p">{{ t('p_' + p) }}</button>
+      <!-- ============ DASHBOARD ============ -->
+      <template v-if="tab === 'dashboard'">
+        <div class="seg">
+          <button v-for="p in ['day', 'week', 'month']" :key="p" :class="{ on: period === p }" @click="period = p">{{ t(p) }}</button>
+        </div>
+        <p class="small muted">{{ periodHint }} · {{ formatDateTime(summ?.range.from) }} — {{ formatDateTime(summ?.range.to) }}</p>
+
+        <div v-if="summ" class="kpis">
+          <div v-for="k in kpis" :key="k.key" class="card kpi">
+            <span class="lbl">{{ t(k.label) }}</span>
+            <b class="val num">{{ k.fmt(summ.current[k.key]) }}</b>
+            <span class="delta" :class="deltaCls(summ.change[k.key])">{{ deltaText(summ.change[k.key]) }}</span>
+            <span class="small muted">{{ t('vsPrev') }}: {{ k.fmt(summ.previous[k.key]) }}</span>
           </div>
         </div>
 
-        <section class="card main" :aria-label="t('income')">
-          <h2 class="lbl">{{ t('income') }}</h2>
-          <p class="hero num">{{ formatSom(cur.turnover) }}</p>
-          <p class="cmp"><TrendBadge :value="summ.change.turnover" /> <template v-if="summ.change.turnover !== null">{{ t('vs_' + summ.period) }}</template></p>
-          <div v-if="cur.turnover" class="split" aria-hidden="true">
-            <span v-for="s in sources" v-show="s.value" :key="s.key" :class="s.key" :style="{ flexGrow: s.value }"></span>
+        <div v-if="summ" class="grid grid-2 mt">
+          <div class="card">
+            <h3>{{ t('byMethod') }}</h3>
+            <table class="tbl">
+              <tr v-for="m in ['cash', 'card', 'qr']" :key="m"><td>{{ methodIcon[m] }} {{ t(m) }}</td><td class="right num">{{ formatSom(summ.current.by_method[m]) }}</td><td class="right small muted">{{ share(summ.current.by_method[m]) }}</td></tr>
+            </table>
           </div>
-          <dl class="parts">
-            <div v-for="s in sources" :key="s.key">
-              <dt><i :class="s.key" aria-hidden="true"></i>{{ s.label }}</dt>
-              <dd class="num">{{ formatSom(s.value) }} <span>{{ share(s.value) }}</span></dd>
+          <div class="card">
+            <h3>{{ t('cancelled') }} / {{ t('refunded') }}</h3>
+            <table class="tbl">
+              <tr><td>{{ t('cancelled') }}</td><td class="right num">{{ summ.current.cancelled.count }}</td><td class="right num">{{ formatSom(summ.current.cancelled.amount) }}</td></tr>
+              <tr><td>{{ t('refunded') }}</td><td class="right num">{{ summ.current.refunded.count }}</td><td class="right num">{{ formatSom(summ.current.refunded.amount) }}</td></tr>
+            </table>
+          </div>
+        </div>
+
+        <div v-if="rep" class="grid grid-2 mt">
+          <div class="card"><h3>{{ period === 'day' ? t('byHour') : t('byDay') }}</h3><ChartBox :config="mainChart" /></div>
+          <div class="card"><h3>{{ t('byCategory') }}</h3><ChartBox :config="catChart" /></div>
+          <div class="card span2">
+            <h3>{{ t('top10') }}</h3>
+            <div class="grid grid-2">
+              <ChartBox :config="topChart" />
+              <table class="tbl small">
+                <thead><tr><th>#</th><th>{{ t('name') }}</th><th class="right">{{ t('qty') }}</th><th class="right">{{ t('sum') }}</th></tr></thead>
+                <tr v-for="(r, i) in rep.top_items" :key="r.menu_item_id"><td>{{ i + 1 }}</td><td>{{ r.name }}</td><td class="right num">{{ r.quantity }}</td><td class="right num">{{ formatSom(r.total) }}</td></tr>
+              </table>
             </div>
-          </dl>
-        </section>
-
-        <div class="stats">
-          <section v-for="k in stats" :key="k.label" class="card" :aria-label="k.label">
-            <div class="stat-top"><h2 class="lbl">{{ k.label }}</h2><TrendBadge :value="k.change" :unit="k.unit" :inverse="k.inverse" /></div>
-            <p class="val num">{{ k.value }}</p>
-            <p class="hint">{{ k.hint }}, {{ t('was') }} {{ k.before }}</p>
-          </section>
-        </div>
-
-        <section class="card block">
-          <h2>{{ chartTitle }}</h2>
-          <ChartBox v-if="cur.turnover" :config="mainChart" :label="chartTitle" />
-          <p v-else class="empty">{{ t('noData') }}</p>
-        </section>
-
-        <section class="card block">
-          <div class="stat-top">
-            <h2>{{ t('lastOrders') }} <span class="hint">{{ t('lastOrdersHint') }}</span></h2>
-            <span v-if="q.trim()" class="hint" role="status">{{ t('found') }}: {{ found.length }}</span>
           </div>
-          <table v-if="shown.length" class="orders">
-            <thead><tr><th>{{ t('customer') }}</th><th class="wide">{{ t('date') }}</th><th class="right">{{ t('sum') }}</th></tr></thead>
-            <tbody>
-              <tr v-for="o in shown" :key="o.id">
-                <td>
-                  {{ o.who }}
-                  <span v-if="o.status !== 'paid'" class="badge" :class="'b-' + o.status">{{ t('st_' + o.status) }}</span>
-                  <span class="hint narrow">{{ o.when }}</span>
-                </td>
-                <td class="wide muted">{{ o.when }}</td>
-                <td class="right num nowrap"><b>{{ formatSom(o.total_amount) }}</b></td>
-              </tr>
-            </tbody>
-          </table>
-          <p v-else class="empty">{{ q.trim() ? t('nothingFound') : t('noOrders') }}</p>
-          <button v-if="!q.trim() && recent.length > SHORT_LIST" class="btn btn-block" @click="allOrders = !allOrders">
-            {{ allOrders ? t('collapse') : `${t('showAll')} (${recent.length})` }}
-          </button>
-        </section>
+        </div>
       </template>
 
-      <!-- ============ ОТЧЕТТОР ============ -->
+      <!-- ============ REPORTS ============ -->
       <template v-if="tab === 'reports'">
         <div class="card row filters">
           <label class="field"><span>{{ t('from') }}</span><input v-model="from" type="date" /></label>
@@ -103,8 +73,9 @@
             <select v-model="fMethod"><option value="">{{ t('allF') }}</option><option v-for="m in ['cash', 'card', 'qr']" :key="m" :value="m">{{ t(m) }}</option></select>
           </label>
           <button class="btn btn-primary" @click="loadReports">{{ t('apply') }}</button>
-          <button class="btn" :disabled="!range" @click="exportXlsx">{{ t('exportXlsx') }}</button>
-          <button class="btn" :disabled="!range" @click="exportPdf">{{ t('exportPdf') }}</button>
+          <div class="spacer" />
+          <button class="btn" :disabled="!range" @click="exportXlsx">⬇ {{ t('exportXlsx') }}</button>
+          <button class="btn" :disabled="!range" @click="exportPdf">⬇ {{ t('exportPdf') }}</button>
         </div>
 
         <template v-if="range">
@@ -122,26 +93,6 @@
                 <tr v-for="c in range.by_cashier" :key="c.cashier_id"><td>{{ c.cashier }}</td><td class="right num">{{ c.orders }}</td><td class="right num">{{ formatSom(c.total) }}</td></tr>
               </table>
               <p v-if="!range.by_cashier.length" class="empty">{{ t('noData') }}</p>
-            </div>
-          </div>
-          <div class="grid grid-2 mt">
-            <div class="card"><h3>{{ t('byHourRange') }}</h3><ChartBox :config="rangeHourChart" :label="t('byHourRange')" /></div>
-            <div class="card">
-              <h3>{{ t('byMethod') }}</h3>
-              <BarList :rows="['cash', 'card', 'qr'].map((m) => ({ name: t(m), value: range.summary.by_method[m], text: formatSom(range.summary.by_method[m]) }))" />
-              <h3 class="mt">{{ t('cancelled') }} / {{ t('refunded') }}</h3>
-              <table class="tbl">
-                <tr><td>{{ t('cancelled') }}</td><td class="right num">{{ range.summary.cancelled.count }}</td><td class="right num">{{ formatSom(range.summary.cancelled.amount) }}</td></tr>
-                <tr><td>{{ t('refunded') }}</td><td class="right num">{{ range.summary.refunded.count }}</td><td class="right num">{{ formatSom(range.summary.refunded.amount) }}</td></tr>
-              </table>
-            </div>
-            <div class="card">
-              <h3>{{ t('top10') }}</h3>
-              <BarList :rows="range.top_items.map((x) => ({ name: x.name, value: x.quantity, text: `${x.quantity} · ${formatSom(x.total)}` }))" />
-            </div>
-            <div class="card">
-              <h3>{{ t('byCategory') }}</h3>
-              <BarList :rows="range.by_category.map((x) => ({ name: x.category, value: x.total, text: `${x.share}% · ${formatSom(x.total)}` }))" />
             </div>
           </div>
           <h3 class="mt">{{ t('orderList') }} ({{ orderRows.length }})</h3>
@@ -177,7 +128,7 @@
                 <td class="right num">{{ formatSom((s.z_report || s.totals).total_card) }}</td>
                 <td class="right num">{{ formatSom((s.z_report || s.totals).total_qr) }}</td>
                 <td class="right num" :class="{ bad: s.z_report && s.z_report.difference !== 0 }">{{ s.z_report ? formatSom(s.z_report.difference) : '—' }}</td>
-                <td><button v-if="s.z_report" class="btn btn-sm" @click="printZReport(s, cafeName)">Z</button></td>
+                <td><button v-if="s.z_report" class="btn btn-sm" @click="printZReport(s, cafeName)">🖨 Z</button></td>
               </tr>
             </tbody>
           </table>
@@ -192,148 +143,80 @@
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue';
 import { api, realtime } from '../api/index.js';
 import { t, locale } from '../i18n.js';
-import { formatSom, sum } from '../utils/money.js';
-import { formatDateTime, formatDate, formatTime, dayKey, addDays, DAY } from '../utils/time.js';
+import { formatSom } from '../utils/money.js';
+import { formatDateTime, dayKey, addDays } from '../utils/time.js';
 import { printZReport, printHtml, esc } from '../utils/print.js';
 import { downloadXlsx } from '../utils/export.js';
 import { toast, toastError } from '../utils/toast.js';
 import StaffBar from '../components/StaffBar.vue';
 import ChartBox from '../components/owner/ChartBox.vue';
-import TrendBadge from '../components/owner/TrendBadge.vue';
-import BarList from '../components/owner/BarList.vue';
-import '@fontsource-variable/onest';
 
+const methodIcon = { cash: '💵', card: '💳', qr: '📱' };
 const statuses = ['accepted', 'cooking', 'ready', 'served', 'paid', 'cancelled', 'refunded'];
-const PERIODS = ['day', 'week', 'days30', 'year'];
-const SHORT_LIST = 8;
+const PALETTE = ['#c62b32', '#f2b035', '#1c2038', '#1f7a55', '#5b6bbf', '#e07a3c', '#7b84a8', '#9a6200'];
 
 const tab = ref('dashboard');
-const period = ref('days30');
+const period = ref('day');
 const summ = ref(null);
 const rep = ref(null);
-const recent = ref([]);
-const updatedAt = ref(0);
-const loading = ref(false);
-const q = ref('');
-const allOrders = ref(false);
 const cafeName = ref('');
 const today = dayKey(Date.now());
 
-const cur = computed(() => summ.value.current);
-const rangeText = computed(() => {
-  const [a, b] = [formatDate(summ.value.range.from), formatDate(summ.value.range.to)];
-  return a === b ? a : `${a} – ${b}`;
-});
-const sources = computed(() => [
-  { key: 'site', label: t('srcSite'), value: cur.value.by_source.site },
-  { key: 'cashier', label: t('srcCashier'), value: cur.value.by_source.cashier },
-]);
-const dec1 = (v) => v.toFixed(1).replace('.', ',');
-const share = (v) => (cur.value.turnover ? dec1((v / cur.value.turnover) * 100) + '%' : '');
+const periodHint = computed(() => ({ day: t('today'), week: t('last7'), month: t('thisMonth') })[period.value]);
+const kpis = [
+  { key: 'turnover', label: 'turnover', fmt: (v) => formatSom(v) },
+  { key: 'orders', label: 'ordersCount', fmt: (v) => String(v) },
+  { key: 'average', label: 'avgCheck', fmt: (v) => formatSom(v) },
+];
+const deltaText = (v) => (v === null ? t('percentNA') : (v > 0 ? '▲ +' : v < 0 ? '▼ ' : '') + v + '%');
+const deltaCls = (v) => (v > 0 ? 'up' : v < 0 ? 'down' : '');
+const share = (v) => (summ.value?.current.turnover ? Math.round((v / summ.value.current.turnover) * 100) + '%' : '');
 
-// Жокко чыгарылгандардын бардык заказдагы үлүшү
-const cancelRate = (s) => {
-  const all = s.orders + s.cancelled.count;
-  return all ? (s.cancelled.count / all) * 100 : 0;
-};
-const stats = computed(() => {
-  const { current: c, previous: p, change } = summ.value;
-  return [
-    { label: t('ordersCount'), value: c.orders, before: p.orders, change: change.orders, hint: t('paidOrders') },
-    { label: t('avgCheck'), value: formatSom(c.average), before: formatSom(p.average), change: c.orders ? change.average : null, hint: t('perOrder') },
-    {
-      label: t('cancelRate'),
-      value: dec1(cancelRate(c)) + '%',
-      before: dec1(cancelRate(p)) + '%',
-      change: p.orders + p.cancelled.count ? Math.round((cancelRate(c) - cancelRate(p)) * 10) / 10 : null,
-      unit: t('ppShort'),
-      inverse: true, // көбөйгөнү жаман
-      hint: t('cancelHint'),
-    },
-  ];
-});
-
-let request = 0;
 async function loadDashboard() {
-  const id = ++request; // мезгил тез которулса, эски жооп жаңысын баспасын
-  loading.value = true;
   try {
-    const s = await api.reportSummary(period.value);
-    const now = s.range.to;
-    // Кафенин «күнү» түн ортосунан кийин башталышы мүмкүн (day_start_hour), ошондуктан акыркы күн from'дон саналат
-    const first = dayKey(s.range.from);
-    const last = addDays(first, Math.floor((now - s.range.from) / DAY));
-    const r = await api.reportRange(first, last, locale.value);
-    const orders = await api.reportOrders({ from: now - 7 * DAY, to: now });
-    if (id !== request) return;
-    summ.value = s;
-    rep.value = r;
-    recent.value = orders;
-    updatedAt.value = Date.now();
+    summ.value = await api.reportSummary(period.value);
+    const r = summ.value.range;
+    rep.value = await api.reportRange(dayKey(r.from), dayKey(r.to), locale.value);
+    if (period.value === 'day') {
+      // саат боюнча — бүгүнкү күн
+      rep.value.by_hour = (await api.reportRange(today, today, locale.value)).by_hour;
+    }
   } catch (e) {
-    if (id === request) toastError(e);
-  } finally {
-    if (id === request) loading.value = false;
+    toastError(e);
   }
 }
 
-const orderDay = (ts) => {
-  const key = dayKey(ts);
-  const now = dayKey(updatedAt.value);
-  const day = key === now ? t('today') : key === addDays(now, -1) ? t('yesterday') : formatDate(ts);
-  return `${day}, ${formatTime(ts)}`;
-};
-const rows = computed(() =>
-  recent.value.map((o) => ({ ...o, who: o.customer_name || t('walkIn'), when: orderDay(o.created_at) })),
-);
-const found = computed(() => {
-  const text = q.value.trim().toLowerCase();
-  if (!text) return rows.value;
-  const digits = text.replace(/\s|сом/g, '');
-  return rows.value.filter((o) => o.who.toLowerCase().includes(text) || (/^\d+$/.test(digits) && String(o.total_amount).includes(digits)));
-});
-const shown = computed(() => (q.value.trim() ? found.value.slice(0, 100) : allOrders.value ? found.value : found.value.slice(0, SHORT_LIST)));
-
-// ---- графиктер: бир акцент түс, акыркы (бүтө элек) мамыча өңү ачык ----
-const chartTitle = computed(() => t({ day: 'revHour', year: 'revMonth' }[summ.value?.period] || 'revDay'));
-const bars = (labels, values, openLast = false) => ({
-  type: 'bar',
-  data: {
-    labels,
-    datasets: [{ data: values, backgroundColor: values.map((_, i) => (openLast && i === values.length - 1 ? '#7f601f' : '#f2b035')) }],
-  },
-  options: {
-    plugins: {
-      tooltip: {
-        callbacks: {
-          label: (c) => formatSom(c.raw),
-          footer: (c) => (openLast && c[0].dataIndex === values.length - 1 ? t('notFinished') : ''),
-        },
-      },
-    },
-  },
-});
-const shortDay = (key) => key.slice(5).split('-').reverse().join('.');
-const dayBars = (days, openLast) => bars(days.map((d) => shortDay(d.date)), days.map((d) => d.total), openLast);
-const hourBars = (hours) => {
-  const sold = hours.filter((h) => h.total).map((h) => h.hour);
-  const lo = Math.min(8, ...sold);
-  const hi = Math.max(22, ...sold);
-  const list = hours.filter((h) => h.hour >= lo && h.hour <= hi);
-  return bars(list.map((h) => String(h.hour).padStart(2, '0') + ':00'), list.map((h) => h.total));
-};
+const money = (v) => formatSom(v);
 const mainChart = computed(() => {
-  if (summ.value.period === 'day') return hourBars(rep.value.by_hour);
-  if (summ.value.period === 'year') {
-    const months = new Map();
-    for (const d of rep.value.by_day) {
-      const key = d.date.slice(0, 7);
-      months.set(key, sum([months.get(key) || 0, d.total]));
-    }
-    return bars([...months.keys()].map((k) => `${k.slice(5)}.${k.slice(2, 4)}`), [...months.values()], true);
+  if (!rep.value) return { type: 'bar', data: { labels: [], datasets: [] } };
+  if (period.value === 'day') {
+    const rows = rep.value.by_hour.filter((h, i, a) => h.total || a.slice(0, i).some((x) => x.total) && a.slice(i).some((x) => x.total) || (h.hour >= 8 && h.hour <= 23));
+    return {
+      type: 'bar',
+      data: { labels: rows.map((h) => String(h.hour).padStart(2, '0') + ':00'), datasets: [{ label: t('turnover'), data: rows.map((h) => h.total), backgroundColor: '#1c2038', borderRadius: 6 }] },
+      options: { plugins: { legend: { display: false }, tooltip: { callbacks: { label: (c) => money(c.raw) } } }, scales: { y: { beginAtZero: true } } },
+    };
   }
-  return dayBars(rep.value.by_day, true);
+  return lineCfg(rep.value.by_day);
 });
+const lineCfg = (days) => ({
+  type: 'line',
+  data: {
+    labels: days.map((d) => d.date.slice(5).split('-').reverse().join('.')),
+    datasets: [{ label: t('turnover'), data: days.map((d) => d.total), borderColor: '#c62b32', backgroundColor: 'rgba(198,43,50,0.1)', fill: true, tension: 0.3, pointRadius: 3 }],
+  },
+  options: { plugins: { legend: { display: false }, tooltip: { callbacks: { label: (c) => money(c.raw) } } }, scales: { y: { beginAtZero: true } } },
+});
+const catChart = computed(() => ({
+  type: 'doughnut',
+  data: { labels: rep.value?.by_category.map((c) => `${c.category} (${c.share}%)`) || [], datasets: [{ data: rep.value?.by_category.map((c) => c.total) || [], backgroundColor: PALETTE, borderWidth: 2, borderColor: '#fff' }] },
+  options: { plugins: { legend: { position: 'right' }, tooltip: { callbacks: { label: (c) => `${c.label}: ${money(c.raw)}` } } } },
+}));
+const topChart = computed(() => ({
+  type: 'bar',
+  data: { labels: rep.value?.top_items.map((r) => r.name) || [], datasets: [{ label: t('qty'), data: rep.value?.top_items.map((r) => r.quantity) || [], backgroundColor: '#f2b035', borderRadius: 6 }] },
+  options: { indexAxis: 'y', plugins: { legend: { display: false } }, scales: { x: { beginAtZero: true } } },
+}));
 
 // ---- отчеттор ----
 const from = ref(addDays(today, -6));
@@ -344,8 +227,7 @@ const fMethod = ref('');
 const range = ref(null);
 const orderRows = ref([]);
 const cashiers = ref([]);
-const rangeDayChart = computed(() => dayBars(range.value.by_day, false));
-const rangeHourChart = computed(() => hourBars(range.value.by_hour));
+const rangeDayChart = computed(() => lineCfg(range.value?.by_day || []));
 
 async function loadReports() {
   try {
@@ -462,7 +344,7 @@ function refresh() {
 }
 
 watch([tab, period, locale], refresh);
-const offs = [];
+let off;
 onMounted(async () => {
   refresh();
   try {
@@ -470,125 +352,23 @@ onMounted(async () => {
   } catch {
     /* */
   }
+  off = realtime.on('order:status', () => tab.value === 'dashboard' && loadDashboard());
 });
-for (const ev of ['order:new', 'order:paid', 'order:status']) {
-  offs.push(realtime.on(ev, () => tab.value === 'dashboard' && loadDashboard()));
-}
-onUnmounted(() => offs.forEach((off) => off?.()));
+onUnmounted(() => off?.());
 </script>
 
 <style scoped>
-/* Караңгы тема: жалпы өзгөрмөлөр ушул баракта гана башкача. Акцент — бир шафран түсү. */
-.owner {
-  --bg: #0b0b0c;
-  --surface: #141416;
-  --raised: #1f1f22;
-  --ink: #ededef;
-  --muted: #a3a3ab;
-  --line: #28282c;
-  --accent: #f2b035;
-  --brand: var(--accent);
-  --brand-dark: #d99a22;
-  --brand-ink: #141416;
-  --ok: #4ade80;
-  --danger: #f87171;
-  --radius: 16px;
-  --radius-sm: 8px;
-  --shadow: none;
-  --font-body: 'Onest Variable', 'Cafe Emoji', system-ui, sans-serif;
-  --font-display: var(--font-body);
-  color-scheme: dark;
-  min-height: 100vh;
-  background: var(--bg);
-  color: var(--ink);
-  font-family: var(--font-body);
-  font-variant-numeric: tabular-nums;
-}
-:global(html:has(.owner)) { background: #0b0b0c; }
-
-/* ---- Жогорку тилке ---- */
-.owner :deep(.bar) { background: var(--bg); border-bottom: 1px solid var(--line); }
-.owner :deep(.bar .mark) { display: none; }
-.owner :deep(.links a) { color: var(--muted); }
-.owner :deep(.links a.router-link-exact-active) { background: var(--raised); color: var(--ink); }
-.owner :deep(.who) { color: var(--muted); }
-.search { position: relative; flex: 0 1 220px; }
-.search .ic { position: absolute; left: 0.7rem; top: 50%; transform: translateY(-50%); }
-.search input { padding-left: 2.2rem; min-height: 38px; }
-.ic { width: 16px; height: 16px; flex: none; fill: none; stroke: var(--muted); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-.turning { animation: turn 0.8s linear infinite; }
-@keyframes turn { to { transform: rotate(360deg); } }
-
-/* ---- Жалпы элементтер ---- */
-.owner :deep(.btn) { border-radius: var(--radius-sm); }
-.owner :deep(.btn:hover) { border-color: #45454c; }
-.owner :deep(.btn-sm) { min-height: 38px; }
-.owner :deep(.seg) { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-sm); }
-.owner :deep(.seg button) { color: var(--muted); border-radius: 6px; }
-.owner :deep(.seg button.on) { background: var(--raised); color: var(--ink); }
-.owner :deep(:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
-.owner input, .owner select { background: var(--surface); }
-.owner input:focus, .owner select:focus { border-color: var(--muted); }
-.tbl th { background: var(--raised); }
-.tbl-wrap { background: var(--surface); }
-.badge { border-radius: 6px; background: none; border: 1px solid var(--line); color: var(--muted); font-weight: 600; }
-.b-cancelled, .b-refunded { color: var(--danger); }
-h1 { font-size: 1.7rem; font-weight: 700; margin: 0 0 0.2rem; }
-h2 { font-size: 1.05rem; font-weight: 600; margin: 0; }
-p { margin: 0; }
-.hint { font-size: 0.8rem; font-weight: 400; color: var(--muted); }
-
-/* ---- Дашборд ---- */
-.tabs { margin-bottom: 1.4rem; }
-.title-row { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 1rem; margin-bottom: 1.2rem; }
-.lbl { font-size: 0.9rem; font-weight: 500; color: var(--muted); letter-spacing: 0; }
-.main { padding: 1.7rem; }
-.hero { font-size: clamp(2.1rem, 10vw, 4rem); font-weight: 700; line-height: 1; letter-spacing: -0.03em; color: var(--accent); margin: 0.6rem 0 1rem; white-space: nowrap; }
-.cmp { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; font-size: 0.9rem; color: var(--muted); }
-.split { display: flex; gap: 2px; height: 8px; margin-top: 1.5rem; }
-.split span { flex-basis: 0; border-radius: 2px; }
-.split .site, .parts i.site { background: var(--accent); }
-.split .cashier, .parts i.cashier { background: #6a6a73; }
-.parts { display: grid; gap: 1rem; margin: 1.1rem 0 0; }
-.parts dt { display: flex; align-items: center; gap: 0.5rem; font-size: 0.9rem; color: var(--muted); }
-.parts i { width: 8px; height: 8px; border-radius: 50%; }
-.parts dd { margin: 0.2rem 0 0; font-size: 1.15rem; font-weight: 600; }
-.parts dd span { margin-left: 0.3rem; font-size: 0.88rem; font-weight: 400; color: var(--muted); }
-.stats, .kpis { display: grid; gap: 1rem; margin-top: 1rem; }
-.stats .card, .kpi { padding: 1.25rem; }
-.kpi { display: flex; flex-direction: column; }
-.tbl .num { white-space: nowrap; }
-.stat-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 0.5rem; }
-.val { font-size: 1.6rem; font-weight: 600; letter-spacing: -0.02em; color: var(--accent); margin: 0.6rem 0 0.2rem; white-space: nowrap; }
-.block { margin-top: 1rem; padding: 1.4rem; }
-.block > h2 { margin-bottom: 1rem; }
-
-.orders { width: 100%; border-collapse: collapse; font-size: 0.93rem; margin-top: 0.6rem; }
-.orders th { text-align: left; font-size: 0.8rem; font-weight: 500; color: var(--muted); padding: 0.5rem 0.75rem 0.5rem 0; }
-.orders td { padding: 0.75rem 0.75rem 0.75rem 0; }
-.orders tr { border-bottom: 1px solid var(--line); }
-.orders tbody tr:last-child { border-bottom: 0; }
-.orders .right { text-align: right; padding-right: 0; }
-.orders .badge { margin-left: 0.4rem; }
-.orders .wide { display: none; }
-.orders .narrow { display: block; margin-top: 0.15rem; }
-.orders + .btn { margin-top: 0.8rem; }
-
-@media (min-width: 640px) {
-  .parts { grid-template-columns: 1fr 1fr; }
-  .orders .wide { display: table-cell; }
-  .orders .narrow { display: none; }
-}
-@media (min-width: 720px) { .stats, .kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
-@media (max-width: 639px) {
-  .main { padding: 1.3rem; }
-  .search { order: 11; flex: 1 0 100%; }
-  .periods { width: 100%; }
-  .periods button { flex: 1 1 auto; padding-left: 0.5rem; padding-right: 0.5rem; }
-}
-
-/* ---- Отчеттор жана сменалар ---- */
+.head { margin-bottom: 1rem; }
 .mt { margin-top: 1rem; }
+.kpis { display: grid; gap: 1rem; grid-template-columns: minmax(0, 1fr); margin-top: 0.75rem; }
+@media (min-width: 720px) { .kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.kpi { display: flex; flex-direction: column; gap: 0.2rem; }
+.lbl { font-size: 0.88rem; color: var(--muted); font-weight: 700; }
+.val { font-family: var(--font-display); font-size: 1.9rem; font-weight: 600; letter-spacing: -0.02em; }
+.delta { font-weight: 700; color: var(--muted); }
+.delta.up { color: var(--ok); }
+.delta.down { color: var(--danger); }
+@media (min-width: 720px) { .span2 { grid-column: span 2; } }
 .filters { align-items: flex-end; }
 .filters .field { min-width: 140px; }
 .list { max-height: 520px; overflow: auto; }
