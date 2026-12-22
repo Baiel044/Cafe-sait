@@ -377,7 +377,7 @@ function toTop() {
 .staff:hover { color: #fff; }
 .hero-in { padding-top: 1.4rem; padding-bottom: 1.2rem; text-align: center; }
 .logo { width: 72px; height: 72px; border-radius: 20px; object-fit: cover; margin: 0 auto 0.8rem; display: block; }
-.name { font-size: clamp(3rem, 15vw, 6.2rem); font-weight: 700; line-height: 0.95; letter-spacing: -0.03em; margin: 0; color: #fff; }
+.name { font-size: 3.6rem; font-weight: 700; line-height: 0.95; letter-spacing: -0.03em; margin: 0; color: #fff; }
 .tagline { margin: 0.6rem 0 1.1rem; color: var(--saffron); font-weight: 700; font-size: 1.05rem; }
 .facts { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.5rem; font-size: 0.9rem; }
 .facts > * { background: rgba(255, 255, 255, 0.08); border-radius: 999px; padding: 0.35rem 0.8rem; color: #e3e5f2; text-decoration: none; }
@@ -407,9 +407,8 @@ function toTop() {
 .cat { margin-top: 1.8rem; scroll-margin-top: 140px; }
 .cat h2 { display: flex; align-items: baseline; gap: 0.5rem; font-size: 1.3rem; margin-bottom: 0.9rem; }
 .count { font-family: var(--font-body); font-size: 0.85rem; font-weight: 700; color: var(--muted); }
-.items { display: grid; gap: 0.8rem; grid-template-columns: 1fr; }
-@media (min-width: 620px) { .items { grid-template-columns: 1fr 1fr; } }
-@media (min-width: 1000px) { .items { grid-template-columns: repeat(3, 1fr); gap: 1.1rem; } }
+/* Карточка бардык экранда бирдей: кенен экранда жөн гана катарга көбүрөөк батат */
+.items { display: grid; gap: 0.8rem; grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr)); }
 
 .item { display: flex; gap: 0.9rem; background: var(--surface); border-radius: var(--radius); padding: 0.6rem; box-shadow: var(--shadow); border: 1px solid transparent; transition: border-color 0.25s, box-shadow 0.25s; }
 .item.incart { border-color: var(--saffron); }
@@ -431,14 +430,6 @@ function toTop() {
 .pw { display: flex; flex-direction: column; }
 .price { font-family: var(--font-display); font-weight: 600; font-size: 1.05rem; letter-spacing: -0.01em; }
 .weight { color: var(--muted); font-size: 0.8rem; }
-
-/* На больших экранах — фото сверху */
-@media (min-width: 620px) {
-  .item { flex-direction: column; padding: 0; overflow: hidden; gap: 0; }
-  .pic { width: 100%; aspect-ratio: 4 / 3; border-radius: 0; }
-  .emoji { font-size: 4.6rem; }
-  .body { padding: 0.9rem 1rem 1rem; }
-}
 
 /* «+» баскычы жана −/+ */
 .add { width: 42px; height: 42px; border-radius: 50%; border: 0; background: var(--brand); color: #fff; display: grid; place-items: center; cursor: pointer; flex: none; transition: transform 0.15s var(--ease-spring), background 0.2s; box-shadow: 0 4px 12px rgba(198, 43, 50, 0.32); }
@@ -482,10 +473,9 @@ function toTop() {
 .site-foot.has-cart { padding-bottom: calc(6.5rem + env(safe-area-inset-bottom)); }
 .sf-orn { transform: scaleY(-1); margin-top: -1px; }
 .sf-in { display: grid; gap: 1.8rem; padding-top: 2.2rem; padding-bottom: 2rem; }
-@media (min-width: 820px) { .sf-in { grid-template-columns: 1fr 2fr; align-items: start; } }
-.sf-name { font-family: var(--font-display); font-weight: 700; font-size: clamp(2rem, 8vw, 2.8rem); line-height: 1; letter-spacing: -0.02em; color: #fff; margin: 0; }
+.sf-name { font-family: var(--font-display); font-weight: 700; font-size: 2.2rem; line-height: 1; letter-spacing: -0.02em; color: #fff; margin: 0; }
 .sf-tag { color: var(--saffron); font-weight: 700; margin: 0.5rem 0 0; }
-.sf-cols { display: grid; gap: 1.4rem; margin: 0; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
+.sf-cols { display: grid; gap: 1.4rem; margin: 0; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); }
 .sf-cols dt { color: #8f94b3; font-size: 0.85rem; margin-bottom: 0.4rem; }
 .sf-cols dd { margin: 0 0 0.3rem; color: #fff; line-height: 1.45; }
 .sf-cols a { color: var(--saffron); text-decoration: none; border-bottom: 1px solid rgba(242, 176, 53, 0.35); }

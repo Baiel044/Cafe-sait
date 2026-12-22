@@ -110,10 +110,9 @@ function quick(u) {
 </script>
 
 <style scoped>
-.login { min-height: 100vh; display: grid; grid-template-rows: auto 1fr; background: var(--bg); }
-@media (min-width: 820px) { .login { grid-template-columns: minmax(340px, 5fr) 6fr; grid-template-rows: none; } }
+.login { min-height: 100vh; background: var(--bg); }
 
-/* ---- Сол жак: кафенин аты жана оюм ---- */
+/* ---- Үстү: кафенин аты жана оюм ---- */
 .brand { background: var(--night); color: #fff; display: flex; flex-direction: column; overflow: hidden; }
 .brand-top { display: flex; justify-content: space-between; align-items: center; gap: 1rem; padding: 1rem 1.2rem 0; }
 .brand-top :deep(.seg) { background: rgba(255, 255, 255, 0.1); }
@@ -122,18 +121,12 @@ function quick(u) {
 .back { color: #c9cce0; text-decoration: none; font-size: 0.9rem; }
 .back:hover { color: #fff; }
 .brand-in { padding: 1.8rem 1.2rem 1.4rem; text-align: center; }
-.cafe { font-family: var(--font-display); font-weight: 700; font-size: clamp(2.8rem, 13vw, 5.6rem); line-height: 0.95; letter-spacing: -0.03em; margin: 0; }
+.cafe { font-family: var(--font-display); font-weight: 700; font-size: 3.6rem; line-height: 0.95; letter-spacing: -0.03em; margin: 0; }
 .sub { margin: 0.7rem 0 0; color: var(--saffron); font-weight: 700; }
 .orn-wrap { color: var(--saffron); overflow: hidden; }
-@media (min-width: 820px) {
-  .brand { justify-content: space-between; }
-  .brand-in { text-align: left; padding: 0 3rem; }
-  .orn-wrap { padding-bottom: 2.5rem; }
-}
 
-/* ---- Оң жак: форма ---- */
+/* ---- Асты: форма ---- */
 .pane { padding: 1.6rem 1.2rem 2.5rem; display: flex; flex-direction: column; gap: 2rem; width: 100%; max-width: 440px; margin: 0 auto; }
-@media (min-width: 820px) { .pane { justify-content: center; padding: 3rem 2rem; } }
 .form { display: flex; flex-direction: column; gap: 1rem; }
 .form h1 { font-size: 1.6rem; margin: 0 0 0.3rem; }
 .pw { position: relative; display: block; }
@@ -149,7 +142,7 @@ function quick(u) {
 
 /* ---- Демо: бир басуу менен кирүү ---- */
 .demo h2 { font-family: var(--font-body); font-size: 0.95rem; font-weight: 700; color: var(--muted); margin: 0 0 0.7rem; }
-.roles { display: grid; grid-template-columns: 1fr 1fr; gap: 0.6rem; }
+.roles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.6rem; }
 .role { display: grid; grid-template-columns: auto 1fr; grid-template-rows: auto auto; column-gap: 0.7rem; align-items: center; text-align: left; padding: 0.75rem; border: 1px solid var(--line); border-radius: var(--radius-sm); background: #fff; font: inherit; color: var(--ink); cursor: pointer; transition: border-color 0.2s, transform 0.2s var(--ease-out), box-shadow 0.2s; }
 .role:hover:not(:disabled) { border-color: var(--ink); transform: translateY(-2px); box-shadow: var(--shadow); }
 .role:active:not(:disabled) { transform: scale(0.97); }

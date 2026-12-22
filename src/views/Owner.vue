@@ -360,8 +360,8 @@ onUnmounted(() => off?.());
 <style scoped>
 .head { margin-bottom: 1rem; }
 .mt { margin-top: 1rem; }
-.kpis { display: grid; gap: 1rem; grid-template-columns: 1fr; margin-top: 0.75rem; }
-@media (min-width: 720px) { .kpis { grid-template-columns: repeat(3, 1fr); } }
+.kpis { display: grid; gap: 1rem; grid-template-columns: minmax(0, 1fr); margin-top: 0.75rem; }
+@media (min-width: 720px) { .kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 .kpi { display: flex; flex-direction: column; gap: 0.2rem; }
 .lbl { font-size: 0.88rem; color: var(--muted); font-weight: 700; }
 .val { font-family: var(--font-display); font-size: 1.9rem; font-weight: 600; letter-spacing: -0.02em; }
