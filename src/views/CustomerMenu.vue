@@ -78,33 +78,34 @@
     </main>
 
     <footer class="site-foot" :class="{ 'has-cart': cart.count }">
-      <div class="orn-wrap sf-orn"><Ornament /></div>
-      <div class="container sf-in">
-        <div class="sf-brand">
-          <p class="sf-name">{{ cafe.name }}</p>
-          <p class="sf-tag">{{ t('tagline') }}</p>
-          <p class="sf-tag"><a href="./photo-credits.html" target="_blank" rel="noopener" style="color: inherit">{{ t('photoCredits') }}</a></p>
+      <FeltBand />
+      <div class="container sf-main">
+        <div>
+          <p class="sf-now">{{ cafe.accepting_orders === false ? t('notAccepting') : isOpen ? t('weAreOpen') : t('weAreClosed') }}</p>
+          <div v-if="day" class="sf-day num">
+            <span>{{ day.from }}</span>
+            <div class="sf-track" aria-hidden="true"><i v-if="day.progress !== null" :style="{ width: day.progress * 100 + '%' }"></i></div>
+            <span>{{ day.to }}</span>
+          </div>
+          <p v-else-if="cafe.hours" class="sf-hours">{{ cafe.hours }}</p>
         </div>
-        <dl class="sf-cols">
-          <div v-if="cafe.address">
-            <dt>{{ t('footAddress') }}</dt>
-            <dd>{{ cafe.address }}</dd>
-            <dd><a :href="mapUrl" target="_blank" rel="noopener">{{ t('openMap') }}</a></dd>
-          </div>
-          <div v-if="cafe.hours">
-            <dt>{{ t('footHours') }}</dt>
-            <dd>{{ cafe.hours }}</dd>
-            <dd class="open" :class="{ shut: !isOpen }"><i aria-hidden="true"></i>{{ isOpen ? t('openNow') : t('closedNow') }}</dd>
-          </div>
-          <div v-if="cafe.phone">
-            <dt>{{ t('footContact') }}</dt>
-            <dd><a class="tel" :href="'tel:' + cafe.phone.replace(/\s/g, '')">{{ cafe.phone }}</a></dd>
-          </div>
-        </dl>
+        <address class="sf-reach">
+          <a v-if="cafe.phone" :href="'tel:' + cafe.phone.replace(/\s/g, '')">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h4l1.6 4.4-2.2 1.6a12 12 0 0 0 5.6 5.6l1.6-2.2L20 15v4a1.5 1.5 0 0 1-1.6 1.5A15.5 15.5 0 0 1 3.5 5.6 1.5 1.5 0 0 1 5 4Z" /></svg>
+            <span><b class="num">{{ cafe.phone }}</b><small>{{ t('callUs') }}</small></span>
+          </a>
+          <a v-if="cafe.address" :href="mapUrl" target="_blank" rel="noopener">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s7-6.2 7-11.5A7 7 0 0 0 5 9.5C5 14.8 12 21 12 21Z" /><circle cx="12" cy="9.5" r="2.5" /></svg>
+            <span><b>{{ cafe.address }}</b><small>{{ t('openMap') }}</small></span>
+          </a>
+        </address>
       </div>
       <div class="container sf-bottom">
-        <span>© {{ year }} {{ cafe.name }}</span>
-        <router-link to="/login" class="staff">{{ t('staffLogin') }}</router-link>
+        <p class="sf-name">{{ cafe.name }}</p>
+        <nav class="sf-links">
+          <a href="./photo-credits.html" target="_blank" rel="noopener">{{ t('photoCredits') }}</a>
+          <router-link to="/login">{{ t('staffLogin') }}</router-link>
+        </nav>
         <button type="button" class="to-top" @click="toTop">{{ t('toTop') }} <span aria-hidden="true">↑</span></button>
       </div>
       <p v-if="isDemo" class="container demo-note small">{{ t('demoBanner') }}</p>
@@ -205,6 +206,8 @@ import { toastError } from '../utils/toast.js';
 import { customerOrderSchema } from '../../shared/schemas.js';
 import LangSwitch from '../components/LangSwitch.vue';
 import Ornament from '../components/Ornament.vue';
+import FeltBand from '../components/FeltBand.vue';
+import { TZ_OFFSET_MS } from '../utils/time.js';
 
 const isDemo = import.meta.env.VITE_API_MODE !== 'http';
 const year = new Date().getFullYear();
@@ -260,15 +263,27 @@ const visibleCats = computed(() =>
 const fab = ref(null);
 
 // «Азыр ачык»: иш убактысы «09:00 – 23:00» форматында болсо Бишкек убактысы менен салыштырат
+// Иш убактысы: «09:00 – 23:00». Түн ортосунан ашса да (18:00 – 02:00) туура эсептелет
+const minuteNow = ref(bishkekMinute());
+function bishkekMinute() {
+  return Math.floor((Date.now() + TZ_OFFSET_MS) / 60_000) % 1440;
+}
+const schedule = computed(() => {
+  const m = String(cafe.value.hours || '').match(/(\d{1,2}):(\d{2}).*?(\d{1,2}):(\d{2})/);
+  if (!m) return null;
+  const start = +m[1] * 60 + +m[2];
+  const length = (+m[3] * 60 + +m[4] - start + 1440) % 1440 || 1440;
+  return { from: `${m[1]}:${m[2]}`, to: `${m[3]}:${m[4]}`, passed: (minuteNow.value - start + 1440) % 1440, length };
+});
 const isOpen = computed(() => {
   if (!cafe.value.accepting_orders) return false;
-  const m = String(cafe.value.hours || '').match(/(\d{1,2}):(\d{2}).*?(\d{1,2}):(\d{2})/);
-  if (!m) return true;
-  const parts = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Bishkek', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(new Date());
-  const now = Number(parts.find((p) => p.type === 'hour').value) * 60 + Number(parts.find((p) => p.type === 'minute').value);
-  const from = +m[1] * 60 + +m[2];
-  const to = +m[3] * 60 + +m[4];
-  return from <= to ? now >= from && now < to : now >= from || now < to;
+  return !schedule.value || schedule.value.passed < schedule.value.length;
+});
+// Футердеги күн сызыгы. Убакыт эркин текст менен жазылса (мисалы, күндөр боюнча), сызык ордуна текст чыгат
+const day = computed(() => {
+  const s = schedule.value;
+  if (!s || !/^\s*\d{1,2}:\d{2}\D+\d{1,2}:\d{2}\s*$/.test(cafe.value.hours)) return null;
+  return { from: s.from, to: s.to, progress: isOpen.value ? s.passed / s.length : null };
 });
 
 // Себетке кошуу: баскычтан себетке «учуп» барган тегерек (кыймыл азайтылса — жок)
@@ -355,7 +370,11 @@ onMounted(async () => {
   await resolveTable();
   off = realtime.on('menu:updated', load); // админдин өзгөртүүсү дароо көрүнөт
 });
-onUnmounted(() => off?.());
+const clock = setInterval(() => (minuteNow.value = bishkekMinute()), 30_000);
+onUnmounted(() => {
+  off?.();
+  clearInterval(clock);
+});
 
 const mapUrl = computed(() => 'https://2gis.kg/bishkek/search/' + encodeURIComponent(cafe.value.address || ''));
 function toTop() {
@@ -446,7 +465,7 @@ function toTop() {
 .swap-enter-from, .swap-leave-to { opacity: 0; transform: scale(0.6); }
 
 /* ---- Себет тилкеси ---- */
-.cart-bar { position: fixed; left: 50%; bottom: calc(1rem + env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 30; width: min(calc(100vw - 2rem), 480px); display: flex; align-items: center; gap: 0.8rem; padding: 0.55rem 1.2rem 0.55rem 0.55rem; min-height: 60px; border: 0; border-radius: 999px; background: var(--night); color: #fff; font: inherit; cursor: pointer; box-shadow: 0 14px 34px rgba(28, 32, 56, 0.38); }
+.cart-bar { position: fixed; left: 50%; bottom: calc(1rem + env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 30; width: min(calc(100vw - 2rem), 480px); display: flex; align-items: center; gap: 0.8rem; padding: 0.55rem 1.2rem 0.55rem 0.55rem; min-height: 60px; border: 0; border-radius: 999px; background: var(--night); color: #fff; font: inherit; cursor: pointer; box-shadow: 0 0 0 1px #4a5078, 0 14px 34px rgba(28, 32, 56, 0.38); }
 .cart-bar .cnt { width: 46px; height: 46px; border-radius: 50%; background: var(--saffron); color: var(--ink); display: grid; place-items: center; font-family: var(--font-display); font-weight: 700; font-size: 1.05rem; animation: bump 0.4s var(--ease-out); }
 .cart-bar .lbl { font-weight: 800; font-size: 1.05rem; }
 .cart-bar .sum { margin-left: auto; font-family: var(--font-display); font-weight: 600; font-size: 1.1rem; }
@@ -469,24 +488,32 @@ function toTop() {
 .radio input { accent-color: var(--brand); }
 .qrbox { display: flex; gap: 1rem; align-items: center; background: #f7f8fb; border-radius: 12px; padding: 0.8rem; }
 .qrbox img { width: 140px; height: 140px; border-radius: 8px; background: #fff; }
-/* ---- Футер: баш тилкенин жубу, оюм үстүндө тескери ---- */
-.site-foot { background: var(--night); color: #c9cce0; margin-top: 3rem; padding-bottom: calc(1.2rem + env(safe-area-inset-bottom)); }
+/* ---- Футер: үстү шырдактын жээги, анан кардарга керектүүсү — ачыкпы, кантип чалат, кайда барат ---- */
+.site-foot { background: var(--night); color: #c9cce0; margin-top: 3.5rem; padding-bottom: calc(1.2rem + env(safe-area-inset-bottom)); }
 .site-foot.has-cart { padding-bottom: calc(6.5rem + env(safe-area-inset-bottom)); }
-.sf-orn { transform: scaleY(-1); margin-top: -1px; }
-.sf-in { display: grid; gap: 1.8rem; padding-top: 2.2rem; padding-bottom: 2rem; }
-.sf-name { font-family: var(--font-display); font-weight: 700; font-size: 2.2rem; line-height: 1; letter-spacing: -0.02em; color: #fff; margin: 0; }
-.sf-tag { color: var(--saffron); font-weight: 700; margin: 0.5rem 0 0; }
-.sf-cols { display: grid; gap: 1.4rem; margin: 0; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); }
-.sf-cols dt { color: #8f94b3; font-size: 0.85rem; margin-bottom: 0.4rem; }
-.sf-cols dd { margin: 0 0 0.3rem; color: #fff; line-height: 1.45; }
-.sf-cols a { color: var(--saffron); text-decoration: none; border-bottom: 1px solid rgba(242, 176, 53, 0.35); }
-.sf-cols a:hover { border-bottom-color: var(--saffron); }
-.sf-cols .tel { font-family: var(--font-display); font-weight: 600; font-size: 1.15rem; color: #fff; border: 0; white-space: nowrap; }
-.sf-cols .open { display: inline-flex; color: #c9cce0; font-size: 0.9rem; }
-.sf-bottom { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem 1.2rem; border-top: 1px solid rgba(255, 255, 255, 0.1); padding-top: 1.1rem; padding-bottom: 0.6rem; font-size: 0.88rem; }
-.sf-bottom .staff { margin-left: auto; }
-.to-top { background: rgba(255, 255, 255, 0.08); color: #fff; border: 0; border-radius: 999px; padding: 0.45rem 0.9rem; font: inherit; font-weight: 700; cursor: pointer; transition: background 0.2s; }
-.to-top:hover { background: rgba(255, 255, 255, 0.16); }
-.to-top:focus-visible, .site-foot a:focus-visible { outline: 2px solid var(--saffron); outline-offset: 3px; }
-.demo-note { color: #8f94b3; padding-top: 0; margin: 0 auto; }
+.sf-main { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 2.2rem 5rem; align-items: center; padding-top: 3rem; padding-bottom: 3rem; }
+.sf-now { font-family: var(--font-display); font-weight: 700; font-size: clamp(1.9rem, 8vw, 3rem); line-height: 1.12; letter-spacing: -0.02em; color: #fff; margin: 0; text-wrap: balance; }
+.sf-day { display: flex; align-items: center; gap: 0.8rem; margin-top: 1.4rem; max-width: 460px; color: #fff; font-weight: 600; }
+.sf-track { flex: 1; height: 6px; border-radius: 3px; background: #3b4166; }
+.sf-track i { position: relative; display: block; height: 100%; min-width: 6px; border-radius: 3px; background: var(--saffron); }
+.sf-track i::after { content: ''; position: absolute; right: -8px; top: 50%; width: 16px; height: 16px; margin-top: -8px; border-radius: 50%; background: var(--saffron); box-shadow: 0 0 0 4px var(--night); }
+.sf-hours { margin: 1rem 0 0; color: #fff; }
+.sf-reach { font-style: normal; }
+.sf-reach a { display: flex; align-items: center; gap: 1.1rem; padding: 1.1rem 0; color: #fff; text-decoration: none; }
+.sf-reach a + a { border-top: 1px solid #343a5c; }
+.sf-reach svg { width: 28px; height: 28px; flex: none; fill: none; stroke: var(--saffron); stroke-width: 1.7; stroke-linejoin: round; }
+.sf-reach b { display: block; font-size: 1.25rem; font-weight: 700; line-height: 1.3; }
+.sf-reach small { font-size: 0.9rem; color: var(--saffron); }
+.sf-reach a:hover small { text-decoration: underline; text-underline-offset: 3px; }
+.sf-bottom { display: flex; flex-wrap: wrap; align-items: center; gap: 0.9rem 1.8rem; border-top: 1px solid #343a5c; padding-left: 0; padding-right: 0; padding-top: 1.3rem; padding-bottom: 0.9rem; font-size: 0.9rem; width: calc(100% - 2rem); max-width: calc(1200px - 2rem); }
+.sf-name { font-family: var(--font-display); font-weight: 700; font-size: 1.15rem; letter-spacing: -0.02em; color: #fff; margin: 0; }
+.sf-links { display: flex; flex-wrap: wrap; gap: 0.4rem 1.5rem; }
+.sf-links a { color: #c9cce0; text-decoration: none; padding: 0.35rem 0; }
+.sf-links a:hover { color: #fff; text-decoration: underline; text-underline-offset: 3px; }
+.to-top { margin-left: auto; background: transparent; color: #fff; border: 1px solid #4a5078; border-radius: 10px; min-height: 40px; padding: 0.4rem 0.9rem; font: inherit; font-weight: 700; cursor: pointer; transition: background 0.2s; }
+.to-top:hover { background: var(--night-2); }
+.to-top:focus-visible, .site-foot a:focus-visible { outline: 2px solid var(--saffron); outline-offset: 3px; border-radius: 4px; }
+.demo-note { color: #9a9fbd; padding-top: 0; padding-bottom: 0.4rem; margin: 0 auto; }
+/* Телефондо аталыш менен «Өйдө» бир катарда, шилтемелер астында */
+@media (max-width: 639px) { .sf-links { order: 3; width: 100%; } }
 </style>
