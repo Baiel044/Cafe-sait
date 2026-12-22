@@ -1,80 +1,72 @@
 <template>
   <div class="page">
-    <header class="hero">
-      <div class="container hero-top">
-        <router-link to="/login" class="staff small">{{ t('staffLogin') }}</router-link>
-        <LangSwitch />
-      </div>
-      <div class="container hero-in">
+    <header class="head">
+      <div class="container head-in">
         <img v-if="isImg(cafe.logo)" class="logo" :src="cafe.logo" alt="" />
         <h1 class="name">{{ cafe.name }}</h1>
-        <p class="tagline">{{ t('tagline') }}</p>
-        <div class="facts">
-          <span class="open" :class="{ shut: !isOpen }"><i aria-hidden="true"></i>{{ isOpen ? t('openNow') : t('closedNow') }}<template v-if="cafe.hours">, {{ cafe.hours }}</template></span>
-          <span v-if="cafe.address">{{ cafe.address }}</span>
-          <a v-if="cafe.phone" :href="'tel:' + cafe.phone.replace(/\s/g, '')">{{ cafe.phone }}</a>
-        </div>
+        <span v-if="tableNumber" class="table">{{ t('tableWord') }} {{ tableNumber }}</span>
+        <span v-else class="open num" :class="{ shut: !isOpen }"><i aria-hidden="true"></i><span class="vh">{{ isOpen ? t('openNow') : t('closedNow') }}</span><span class="hrs" :aria-hidden="!day">{{ day ? `${day.from}–${day.to}` : isOpen ? t('openNow') : t('closedNow') }}</span></span>
+        <LangSwitch />
       </div>
-      <div class="orn-wrap"><Ornament draw /></div>
+      <FeltBand :height="26" unroll />
     </header>
 
-    <div v-if="!cafe.accepting_orders" class="closed">{{ t('notAccepting') }}</div>
+    <div v-if="loaded && !cafe.accepting_orders" class="closed">{{ t('notAccepting') }}</div>
     <router-link v-if="lastOrder" :to="'/order/' + lastOrder.id" class="active-order">
       <span>{{ t('orderNo') }}{{ lastOrder.number }}</span><span class="small">{{ t('statusTitle') }}</span>
     </router-link>
 
-    <div class="sticky">
+    <div ref="bar" class="sticky">
       <div class="container sticky-in">
-        <label class="search">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
-          <input v-model="q" type="search" :placeholder="t('search')" :aria-label="t('search2')" />
-        </label>
-        <div class="chips" role="tablist">
-          <button role="tab" :aria-selected="activeCat === null" :class="{ on: activeCat === null }" @click="activeCat = null">{{ t('all') }}</button>
-          <button v-for="c in categories" :key="c.id" role="tab" :aria-selected="activeCat === c.id" :class="{ on: activeCat === c.id }" @click="activeCat = c.id">
-            {{ catName(c) }}
-          </button>
-        </div>
+        <Transition name="swap" mode="out-in">
+          <label v-if="searching" key="s" class="search">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
+            <input ref="searchEl" v-model="q" type="search" :placeholder="t('search')" :aria-label="t('search2')" @keydown.esc="closeSearch" />
+          </label>
+          <nav v-else key="t" ref="tabs" class="tabs" :aria-label="t('categories')">
+            <button v-for="c in visibleCats" :key="c.id" :data-cat="c.id" :class="{ on: activeCat === c.id }" :aria-current="activeCat === c.id || undefined" @click="goTo(c.id)">{{ catName(c) }}</button>
+            <i class="line" :style="{ transform: `translateX(${line.x}px) scaleX(${line.w / 100})` }" aria-hidden="true"></i>
+          </nav>
+        </Transition>
+        <button type="button" class="find" :aria-label="searching ? t('closeSearch') : t('search2')" :aria-expanded="searching" @click="searching ? closeSearch() : openSearch()">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path v-if="searching" d="M6 6l12 12M18 6 6 18" /><template v-else><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></template></svg>
+        </button>
       </div>
     </div>
 
-    <main class="container">
-      <p v-if="tableNumber" class="table-note">{{ t('tableNo') }}{{ tableNumber }}</p>
-      <section v-for="c in visibleCats" :key="c.id" class="cat">
-        <h2>{{ catName(c) }} <span class="count">{{ itemsOf(c.id).length }}</span></h2>
+    <main class="container menu">
+      <section v-if="!loaded" class="cat" aria-hidden="true"><div class="items"><div v-for="i in 4" :key="i" class="ghost"></div></div></section>
+      <section v-for="c in visibleCats" :id="'cat-' + c.id" :key="c.id" class="cat">
+        <h2>{{ catName(c) }}</h2>
         <div class="items">
-          <article v-for="it in itemsOf(c.id)" :key="it.id" class="item" :class="{ off: !it.is_available, incart: cart.qtyOf(it.id) }">
-            <div class="pic" :class="'tone-' + (((c.sort_order ?? c.id) - 1) % 4)">
-              <img v-if="it.image_url" :src="it.image_url" :alt="it.name" loading="lazy" decoding="async" @load="(e) => e.target.classList.add('in')" @error="it.image_url = null" />
+          <article v-for="it in itemsOf(c.id)" :key="it.id" class="item" :class="{ off: !it.is_available }">
+            <div class="pic" :class="tone(c)" :style="morphId === it.id && !dish ? { viewTransitionName: 'dish' } : null">
+              <img v-if="it.image_url" :src="it.image_url" alt="" loading="lazy" decoding="async" @load="(e) => e.target.classList.add('in')" @error="it.image_url = null" />
               <span v-else class="emoji" aria-hidden="true">{{ it.emoji }}</span>
               <span v-if="!it.is_available" class="na">{{ t('unavailable') }}</span>
             </div>
-            <div class="body">
-              <h3>{{ it.name }}</h3>
-              <p class="desc">{{ it.description }}</p>
-              <div class="foot">
-                <div class="pw">
-                  <span class="price num">{{ formatSom(it.price) }}</span>
-                  <span v-if="it.weight" class="weight">{{ it.weight }}</span>
+            <h3>{{ it.name }}</h3>
+            <p class="cost"><span class="price num">{{ formatSom(it.price) }}</span><span v-if="it.weight" class="weight">{{ it.weight }}</span></p>
+            <button type="button" class="more" :aria-label="`${it.name}, ${formatSom(it.price)}`" @click="openDish(it, c)"></button>
+            <div v-if="it.is_available && cafe.accepting_orders" class="buy">
+              <Transition name="swap" mode="out-in">
+                <div v-if="cart.qtyOf(it.id)" key="q" class="stepper">
+                  <button :aria-label="'− ' + it.name" @click="cart.dec(it.id)">−</button>
+                  <b :key="cart.qtyOf(it.id)" class="num tick">{{ cart.qtyOf(it.id) }}</b>
+                  <button :aria-label="'+ ' + it.name" @click="add(it, $event)">+</button>
                 </div>
-                <template v-if="it.is_available && cafe.accepting_orders">
-                  <Transition name="swap" mode="out-in">
-                    <div v-if="cart.qtyOf(it.id)" key="q" class="stepper">
-                      <button :aria-label="'− ' + it.name" @click="cart.dec(it.id)">−</button>
-                      <b :key="cart.qtyOf(it.id)" class="num tick">{{ cart.qtyOf(it.id) }}</b>
-                      <button :aria-label="'+ ' + it.name" @click="add(it, $event)">+</button>
-                    </div>
-                    <button v-else key="a" class="add" :aria-label="t('addToCart') + ': ' + it.name" @click="add(it, $event)">
-                      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
-                    </button>
-                  </Transition>
-                </template>
-              </div>
+                <button v-else key="a" class="add" :aria-label="t('addToCart') + ': ' + it.name" @click="add(it, $event)">
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
+                </button>
+              </Transition>
             </div>
           </article>
         </div>
       </section>
-      <p v-if="!visibleCats.length" class="empty">{{ t('noData') }}</p>
+      <div v-if="loaded && !visibleCats.length" class="empty">
+        <p>{{ q ? t('nothingFound') : t('noData') }}</p>
+        <button v-if="q" class="btn" @click="q = ''">{{ t('clearSearch') }}</button>
+      </div>
     </main>
 
     <footer class="site-foot" :class="{ 'has-cart': cart.count }">
@@ -113,104 +105,111 @@
 
     <Transition name="rise">
       <button v-if="cart.count" ref="fab" class="cart-bar" :aria-label="t('yourOrder')" @click="openCart">
-        <span :key="cart.count" class="cnt num">{{ cart.count }}</span>
         <span class="lbl">{{ t('cart') }}</span>
-        <span class="sum num">{{ formatSom(cart.total) }}</span>
+        <span :key="cart.count" class="cnt num">{{ cart.count }}</span>
+        <span class="sum num">{{ formatSom(shownTotal) }}</span>
       </button>
     </Transition>
 
-    <!-- Себет жана заказ берүү -->
-    <div v-if="sheet" class="modal-bg" @click.self="sheet = null">
-      <div class="modal" role="dialog" aria-modal="true">
-        <template v-if="sheet === 'cart'">
-          <div class="row"><h2>{{ t('cart') }}</h2><div class="spacer" /><button class="btn btn-ghost" @click="sheet = null">✕</button></div>
-          <p v-if="!cart.count" class="empty">{{ t('cartEmpty') }}</p>
-          <ul class="lines">
-            <li v-for="l in cart.lines" :key="l.id">
-              <span class="em"><img v-if="imgOf(l.id)" :src="imgOf(l.id)" alt="" /><template v-else>{{ l.emoji }}</template></span>
-              <div class="ln">
-                <b>{{ l.name }}</b>
-                <div class="small muted num">{{ formatSom(l.price) }} × {{ l.quantity }} = {{ formatSom(mul(l.price, l.quantity)) }}</div>
-              </div>
-              <div class="qty">
-                <button class="btn btn-sm" @click="cart.dec(l.id)">−</button>
-                <b class="num">{{ l.quantity }}</b>
-                <button class="btn btn-sm" @click="cart.add(l)">+</button>
-              </div>
-              <button class="btn btn-ghost btn-sm" :aria-label="t('delete')" @click="cart.remove(l.id)">🗑</button>
-            </li>
-          </ul>
-          <div class="total row"><span>{{ t('total') }}</span><div class="spacer" /><b class="num">{{ formatSom(cart.total) }}</b></div>
-          <div class="row">
-            <button class="btn" :disabled="!cart.count" @click="cart.clear()">{{ t('clear') }}</button>
-            <div class="spacer" />
-            <button class="btn btn-primary btn-lg" :disabled="!cart.count || !cafe.accepting_orders" @click="sheet = 'checkout'">{{ t('checkout') }}</button>
-          </div>
-        </template>
+    <DishSheet v-if="dish" :item="dish" :tone="dishTone" :morphing="!!morphId" :can-order="!!(dish.is_available && cafe.accepting_orders)" @close="closeDish" @add="addDish" />
 
-        <form v-else-if="sheet === 'checkout'" class="stack" novalidate @submit.prevent="submit">
-          <div class="row"><button type="button" class="btn btn-ghost" @click="sheet = 'cart'">← {{ t('back') }}</button><h2>{{ t('checkout') }}</h2></div>
-          <div class="field">
-            <span>{{ t('orderType') }}</span>
-            <div class="seg">
-              <button type="button" :class="{ on: form.type === 'dine_in' }" @click="form.type = 'dine_in'">🍽 {{ t('dine_in') }}</button>
-              <button type="button" :class="{ on: form.type === 'takeaway' }" @click="form.type = 'takeaway'">🥡 {{ t('takeaway') }}</button>
+    <!-- Себет жана заказ берүү -->
+    <Transition name="sheet">
+      <div v-if="sheet" class="modal-bg" @click.self="sheet = null">
+        <div class="modal" role="dialog" aria-modal="true">
+          <Transition name="step" mode="out-in">
+            <div v-if="sheet === 'cart'" key="cart">
+              <div class="sheet-top">
+                <h2>{{ t('cart') }}</h2>
+                <button type="button" class="round" :aria-label="t('close')" @click="sheet = null"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg></button>
+              </div>
+              <p v-if="!cart.count" class="empty">{{ t('cartEmpty') }}. {{ t('cartHint') }}</p>
+              <TransitionGroup v-else name="line" tag="ul" class="lines">
+                <li v-for="l in cart.lines" :key="l.id">
+                  <span class="em"><img v-if="imgOf(l.id)" :src="imgOf(l.id)" alt="" /><template v-else>{{ l.emoji }}</template></span>
+                  <div class="ln">
+                    <b>{{ l.name }}</b>
+                    <span class="num muted">{{ formatSom(mul(l.price, l.quantity)) }}</span>
+                  </div>
+                  <div class="stepper">
+                    <button :aria-label="'− ' + l.name" @click="cart.dec(l.id)">−</button>
+                    <b :key="l.quantity" class="num tick">{{ l.quantity }}</b>
+                    <button :aria-label="'+ ' + l.name" @click="cart.add(l)">+</button>
+                  </div>
+                </li>
+              </TransitionGroup>
+              <template v-if="cart.count">
+                <button class="btn btn-primary go" :disabled="!cafe.accepting_orders" @click="sheet = 'checkout'"><span>{{ t('checkout') }}</span><span class="price num">{{ formatSom(shownTotal) }}</span></button>
+                <button class="btn btn-ghost btn-block" @click="cart.clear()">{{ t('clear') }}</button>
+              </template>
+              <button v-else class="btn btn-block" @click="sheet = null">{{ t('toMenu') }}</button>
             </div>
-          </div>
-          <label v-if="form.type === 'dine_in'" class="field">
-            <span>{{ t('tableNo') }} *</span>
-            <input v-model.number="form.table_number" type="number" min="1" inputmode="numeric" :disabled="!!tableToken" />
-            <small v-if="errors.table_number" class="err">{{ t('required') }}</small>
-          </label>
-          <label class="field">
-            <span>{{ t('yourName') }} *</span>
-            <input v-model="form.customer_name" type="text" autocomplete="name" maxlength="60" />
-            <small v-if="errors.customer_name" class="err">{{ t('required') }}</small>
-          </label>
-          <label class="field">
-            <span>{{ t('phone') }} *</span>
-            <input v-model="form.customer_phone" type="tel" autocomplete="tel" placeholder="+996 ___ ___ ___" />
-            <small v-if="errors.customer_phone" class="err">{{ t('required') }}</small>
-          </label>
-          <label class="field">
-            <span>{{ t('comment') }}</span>
-            <textarea v-model="form.comment" :placeholder="t('commentHint')" maxlength="300"></textarea>
-          </label>
-          <div class="field">
-            <span>{{ t('paymentMethod') }}</span>
-            <label class="radio"><input v-model="form.payment_method" type="radio" value="cash" /> 💵 {{ t('cashAtDesk') }}</label>
-            <label class="radio"><input v-model="form.payment_method" type="radio" value="card" /> 💳 {{ t('cardAtDesk') }}</label>
-            <label class="radio"><input v-model="form.payment_method" type="radio" value="qr" /> 📱 {{ t('qrPay') }}</label>
-          </div>
-          <div v-if="form.payment_method === 'qr'" class="qrbox">
-            <img :src="cafe.payment_qr_image || payQr" alt="QR" width="180" height="180" />
-            <p class="small muted">{{ t('qrHint') }}</p>
-          </div>
-          <div class="total row"><span>{{ t('total') }}</span><div class="spacer" /><b class="num">{{ formatSom(cart.total) }}</b></div>
-          <button class="btn btn-primary btn-lg btn-block" :disabled="busy">{{ t('placeOrder') }}</button>
-        </form>
+
+            <form v-else key="checkout" ref="formEl" novalidate @submit.prevent="submit">
+              <div class="sheet-top">
+                <button type="button" class="round" :aria-label="t('back')" @click="sheet = 'cart'"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5-7 7 7 7" /></svg></button>
+                <h2>{{ t('checkout') }}</h2>
+              </div>
+              <div class="seg wide" role="group" :aria-label="t('orderType')">
+                <button type="button" :class="{ on: form.type === 'dine_in' }" :aria-pressed="form.type === 'dine_in'" @click="form.type = 'dine_in'">{{ t('dine_in') }}</button>
+                <button type="button" :class="{ on: form.type === 'takeaway' }" :aria-pressed="form.type === 'takeaway'" @click="form.type = 'takeaway'">{{ t('takeaway') }}</button>
+              </div>
+              <template v-if="form.type === 'dine_in'">
+                <p v-if="tableToken" class="from-qr"><b class="num">{{ tableNumber }}</b>{{ t('tableFromQr') }}</p>
+                <label v-else class="field" :class="{ bad: errors.table_number }">
+                  <span>{{ t('tableNo') }}</span>
+                  <input v-model.number="form.table_number" type="number" min="1" inputmode="numeric" :aria-invalid="!!errors.table_number" />
+                  <small v-if="errors.table_number" class="err" role="alert">{{ t('errTable') }}</small>
+                </label>
+              </template>
+              <label class="field" :class="{ bad: errors.customer_name }">
+                <span>{{ t('yourName') }}</span>
+                <input v-model="form.customer_name" type="text" autocomplete="name" maxlength="60" :aria-invalid="!!errors.customer_name" />
+                <small v-if="errors.customer_name" class="err" role="alert">{{ t('errName') }}</small>
+              </label>
+              <label class="field" :class="{ bad: errors.customer_phone }">
+                <span>{{ t('phone') }}</span>
+                <input v-model="form.customer_phone" type="tel" autocomplete="tel" placeholder="0555 123 456" :aria-invalid="!!errors.customer_phone" />
+                <small v-if="errors.customer_phone" class="err" role="alert">{{ t('errPhone') }}</small>
+              </label>
+              <fieldset class="field pays">
+                <legend>{{ t('paymentMethod') }}</legend>
+                <label v-for="[v, k] in [['cash', 'cashAtDesk'], ['card', 'cardAtDesk'], ['qr', 'qrPay']]" :key="v" class="radio"><input v-model="form.payment_method" type="radio" name="pay" :value="v" />{{ t(k) }}</label>
+              </fieldset>
+              <div v-if="form.payment_method === 'qr'" class="qrbox">
+                <img :src="cafe.payment_qr_image || payQr" alt="QR" width="180" height="180" />
+                <p class="small muted">{{ t('qrHint') }}</p>
+              </div>
+              <label class="field">
+                <span>{{ t('comment') }}</span>
+                <textarea v-model="form.comment" :placeholder="t('commentHint')" maxlength="300"></textarea>
+              </label>
+              <button class="btn btn-primary go" :disabled="busy"><span>{{ t('placeOrder') }}</span><span class="price num">{{ formatSom(cart.total) }}</span></button>
+            </form>
+          </Transition>
+        </div>
       </div>
-    </div>
+    </Transition>
   </div>
 </template>
 
 <script setup>
-import { ref, reactive, computed, onMounted, onUnmounted, watch } from 'vue';
+import { ref, reactive, computed, onMounted, onUnmounted, watch, nextTick } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { api, realtime } from '../api/index.js';
 import { useCart } from '../stores/cart.js';
-import { t, catName } from '../i18n.js';
+import { t, catName, locale } from '../i18n.js';
 import { formatSom, mul } from '../utils/money.js';
 import { qrDataUrl } from '../utils/qr.js';
 import { toastError } from '../utils/toast.js';
 import { customerOrderSchema } from '../../shared/schemas.js';
 import LangSwitch from '../components/LangSwitch.vue';
-import Ornament from '../components/Ornament.vue';
+import DishSheet from '../components/DishSheet.vue';
 import FeltBand from '../components/FeltBand.vue';
 import { TZ_OFFSET_MS } from '../utils/time.js';
 
 const isDemo = import.meta.env.VITE_API_MODE !== 'http';
-const year = new Date().getFullYear();
+const reduced = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 const route = useRoute();
 const router = useRouter();
@@ -223,6 +222,7 @@ const q = ref('');
 const activeCat = ref(null);
 const sheet = ref(null);
 const busy = ref(false);
+const formEl = ref(null);
 const payQr = ref('');
 const errors = reactive({});
 const tableToken = ref(sessionStorage.getItem('cafe-table-token'));
@@ -239,6 +239,8 @@ const form = reactive({
   payment_method: 'cash',
 });
 
+const loaded = ref(false);
+const tone = (c) => 'tone-' + (((c.sort_order ?? c.id) - 1) % 4);
 const isImg = (s) => typeof s === 'string' && (s.startsWith('data:') || s.startsWith('/uploads/') || s.startsWith('https://'));
 
 async function load() {
@@ -247,6 +249,7 @@ async function load() {
   categories.value = m.categories;
   items.value = m.items;
   cart.syncWithMenu(m.items);
+  loaded.value = true;
   payQr.value = await qrDataUrl(m.cafe.payment_qr_text || 'demo', 360);
 }
 
@@ -256,13 +259,112 @@ const filtered = computed(() => {
 });
 const imgOf = (id) => items.value.find((i) => i.id === id)?.image_url || null;
 const itemsOf = (cid) => filtered.value.filter((i) => i.category_id === cid);
-const visibleCats = computed(() =>
-  categories.value.filter((c) => (activeCat.value === null || c.id === activeCat.value) && itemsOf(c.id).length),
+const visibleCats = computed(() => categories.value.filter((c) => itemsOf(c.id).length));
+
+// ---- Категориялар: сыдырганда азыркысы өзү белгиленет, сызык ага жылат ----
+const bar = ref(null);
+const tabs = ref(null);
+const line = reactive({ x: 0, w: 0 });
+let jumpUntil = 0; // басып өткөндө жолдогу категориялар белгиленбесин
+function spy() {
+  if (Date.now() < jumpUntil || !bar.value) return;
+  const edge = bar.value.getBoundingClientRect().bottom + 40;
+  let cur = visibleCats.value[0]?.id ?? null;
+  for (const c of visibleCats.value) {
+    const el = document.getElementById('cat-' + c.id);
+    if (el && el.getBoundingClientRect().top <= edge) cur = c.id;
+  }
+  activeCat.value = cur;
+}
+function goTo(id) {
+  const el = document.getElementById('cat-' + id);
+  if (!el) return;
+  activeCat.value = id;
+  jumpUntil = Date.now() + 900;
+  window.scrollTo({ top: el.getBoundingClientRect().top + scrollY - bar.value.offsetHeight, behavior: reduced() ? 'auto' : 'smooth' });
+}
+function moveLine() {
+  const btn = tabs.value?.querySelector(`[data-cat="${activeCat.value}"]`);
+  if (!btn) return;
+  line.x = btn.offsetLeft;
+  line.w = btn.offsetWidth;
+  tabs.value.scrollTo({ left: btn.offsetLeft - 40, behavior: reduced() ? 'auto' : 'smooth' });
+}
+watch([activeCat, visibleCats, locale, tabs], () => nextTick(moveLine), { flush: 'post' });
+
+// ---- Издөө ----
+const searching = ref(false);
+const searchEl = ref(null);
+function openSearch() {
+  searching.value = true;
+}
+watch(searchEl, (el) => el?.focus({ preventScroll: true }));
+function closeSearch() {
+  searching.value = false;
+  q.value = '';
+}
+// Издөөнүн жыйынтыгы менюнун башынан көрүнсүн
+watch(q, () => {
+  const top = bar.value.parentElement.querySelector('.menu').getBoundingClientRect().top + scrollY - bar.value.offsetHeight;
+  if (scrollY > top) window.scrollTo({ top });
+});
+
+// ---- Тамактын терезеси: сүрөт карточкадан чоңоюп чыгат, жапканда ордуна кайтат ----
+const dish = ref(null);
+const dishTone = ref('');
+const morphId = ref(null);
+async function morph(id, change) {
+  if (!document.startViewTransition || reduced()) return change();
+  morphId.value = id;
+  await nextTick();
+  try {
+    await document.startViewTransition(async () => {
+      change();
+      await nextTick();
+    }).finished;
+  } finally {
+    if (morphId.value === id) morphId.value = null;
+  }
+}
+function openDish(it, c) {
+  dishTone.value = tone(c);
+  morph(it.id, () => (dish.value = it));
+}
+function closeDish() {
+  if (dish.value) return morph(dish.value.id, () => (dish.value = null));
+}
+async function addDish(n) {
+  const it = dish.value;
+  await closeDish();
+  cart.add(it, n);
+}
+function onKey(e) {
+  if (e.key !== 'Escape') return;
+  if (dish.value) closeDish();
+  else sheet.value = null;
+}
+
+// Себеттин суммасы жаңы санга «санап» жетет
+const shownTotal = ref(cart.total);
+let countFrame;
+watch(
+  () => cart.total,
+  (to) => {
+    cancelAnimationFrame(countFrame);
+    if (reduced()) return (shownTotal.value = to);
+    const from = shownTotal.value;
+    const t0 = performance.now();
+    const tick = (now) => {
+      const p = Math.min(1, Math.max(0, (now - t0) / 350));
+      shownTotal.value = p < 1 ? Math.round(from + (to - from) * (1 - (1 - p) ** 3)) : to;
+      if (p < 1) countFrame = requestAnimationFrame(tick);
+    };
+    countFrame = requestAnimationFrame(tick);
+  },
 );
 
 const fab = ref(null);
 
-// «Азыр ачык»: иш убактысы «09:00 – 23:00» форматында болсо Бишкек убактысы менен салыштырат
 // Иш убактысы: «09:00 – 23:00». Түн ортосунан ашса да (18:00 – 02:00) туура эсептелет
 const minuteNow = ref(bishkekMinute());
 function bishkekMinute() {
@@ -286,29 +388,33 @@ const day = computed(() => {
   return { from: s.from, to: s.to, progress: isOpen.value ? s.passed / s.length : null };
 });
 
-// Себетке кошуу: баскычтан себетке «учуп» барган тегерек (кыймыл азайтылса — жок)
-function add(it, ev) {
-  const first = !cart.count;
+// Себетке кошуу: тамактын сүрөтү карточкадан себетке учуп барат
+async function add(it, ev) {
+  const pic = ev.currentTarget.closest('.item')?.querySelector('.pic');
+  const from = pic?.getBoundingClientRect();
   cart.add(it);
-  if (first || !fab.value || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-  const from = ev.currentTarget.getBoundingClientRect();
-  const to = fab.value.querySelector('.cnt').getBoundingClientRect();
-  const dot = document.createElement('span');
-  dot.className = 'fly-dot';
-  document.body.appendChild(dot);
-  const x0 = from.left + from.width / 2 - 9, y0 = from.top + from.height / 2 - 9;
-  const x1 = to.left + to.width / 2 - 9, y1 = to.top + to.height / 2 - 9;
-  const lift = Math.min(160, Math.abs(y1 - y0) * 0.6 + 40);
-  dot
+  if (!from || reduced()) return;
+  await nextTick();
+  const to = fab.value?.querySelector('.cnt').getBoundingClientRect();
+  if (!to) return;
+  const src = pic.querySelector('img')?.src;
+  const fly = document.createElement(src ? 'img' : 'span');
+  if (src) fly.src = src;
+  fly.className = 'fly-dish';
+  document.body.appendChild(fly);
+  const x0 = from.left + from.width / 2 - 28, y0 = from.top + from.height / 2 - 28;
+  // Биринчи тамакта тилке жаңы чыгып жатат, ошондуктан бийиктигин экрандын түбүнөн алабыз
+  const x1 = to.left + to.width / 2 - 28, y1 = Math.min(to.top, window.innerHeight - 58) + to.height / 2 - 28;
+  fly
     .animate(
       [
-        { transform: `translate(${x0}px, ${y0}px) scale(1)` },
-        { transform: `translate(${(x0 + x1) / 2}px, ${Math.min(y0, y1) - lift}px) scale(1.15)`, offset: 0.45 },
-        { transform: `translate(${x1}px, ${y1}px) scale(0.5)`, opacity: 0.6 },
+        { transform: `translate(${x0}px, ${y0}px) scale(1.3)`, opacity: 0.9 },
+        { transform: `translate(${x0 + (x1 - x0) * 0.35}px, ${Math.min(y0, y1) - 40}px) scale(1)`, opacity: 1, offset: 0.4 },
+        { transform: `translate(${x1}px, ${y1}px) scale(0.35)`, opacity: 0.5 },
       ],
-      { duration: 620, easing: 'cubic-bezier(0.45, 0, 0.25, 1)' },
+      { duration: 560, easing: 'cubic-bezier(0.45, 0, 0.25, 1)' },
     )
-    .finished.then(() => dot.remove());
+    .finished.finally(() => fly.remove());
 }
 
 function openCart() {
@@ -326,6 +432,8 @@ async function submit() {
   const v = customerOrderSchema.safeParse(body);
   if (!v.success) {
     for (const i of v.error.issues) errors[i.path[0]] = true;
+    await nextTick();
+    formEl.value?.querySelector('[aria-invalid="true"]')?.focus();
     return;
   }
   busy.value = true;
@@ -362,11 +470,19 @@ async function resolveTable() {
   router.replace({ query: {} });
 }
 
+// Кардар талааны оңдой баштаганда катасы дароо кетет
+for (const k of ['table_number', 'customer_name', 'customer_phone']) watch(() => form[k], () => delete errors[k]);
 watch(() => form.type, (v) => { if (v === 'dine_in' && tableNumber.value) form.table_number = tableNumber.value; });
 
 let off;
 onMounted(async () => {
+  addEventListener('scroll', spy, { passive: true });
+  addEventListener('resize', moveLine);
+  addEventListener('keydown', onKey);
   await load();
+  await nextTick();
+  spy();
+  document.fonts?.ready.then(moveLine);
   await resolveTable();
   off = realtime.on('menu:updated', load); // админдин өзгөртүүсү дароо көрүнөт
 });
@@ -374,120 +490,141 @@ const clock = setInterval(() => (minuteNow.value = bishkekMinute()), 30_000);
 onUnmounted(() => {
   off?.();
   clearInterval(clock);
+  removeEventListener('scroll', spy);
+  removeEventListener('resize', moveLine);
+  removeEventListener('keydown', onKey);
 });
 
 const mapUrl = computed(() => 'https://2gis.kg/bishkek/search/' + encodeURIComponent(cafe.value.address || ''));
 function toTop() {
-  const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  window.scrollTo({ top: 0, behavior: reduce ? 'auto' : 'smooth' });
+  window.scrollTo({ top: 0, behavior: reduced() ? 'auto' : 'smooth' });
 }
 </script>
 
 <style scoped>
-.page { min-height: 100vh; display: flex; flex-direction: column; }
-.page > main { flex: 1; width: 100%; }
+.vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 
-/* ---- Баш тилке: түнкү индиго, чоң аталыш, шырдак оюму ---- */
-.hero { background: var(--night); color: #fff; position: relative; overflow: hidden; padding-bottom: 1.6rem; }
-.hero-top { display: flex; justify-content: flex-end; align-items: center; gap: 0.9rem; padding-bottom: 0; }
-.hero-top :deep(.seg) { background: rgba(255, 255, 255, 0.1); }
-.hero-top :deep(.seg button) { color: #c9cce0; }
-.hero-top :deep(.seg button.on) { color: var(--ink); background: #fff; }
-.staff { color: #c9cce0; text-decoration: none; border-bottom: 1px solid rgba(255, 255, 255, 0.25); }
-.staff:hover { color: #fff; }
-.hero-in { padding-top: 1.4rem; padding-bottom: 1.2rem; text-align: center; }
-.logo { width: 72px; height: 72px; border-radius: 20px; object-fit: cover; margin: 0 auto 0.8rem; display: block; }
-.name { font-size: 3.6rem; font-weight: 700; line-height: 0.95; letter-spacing: -0.03em; margin: 0; color: #fff; }
-.tagline { margin: 0.6rem 0 1.1rem; color: var(--saffron); font-weight: 700; font-size: 1.05rem; }
-.facts { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.5rem; font-size: 0.9rem; }
-.facts > * { background: rgba(255, 255, 255, 0.08); border-radius: 999px; padding: 0.35rem 0.8rem; color: #e3e5f2; text-decoration: none; }
-.facts a:hover { background: rgba(255, 255, 255, 0.16); }
-.open { display: inline-flex; align-items: center; gap: 0.45rem; }
-.open i { width: 8px; height: 8px; border-radius: 50%; background: #4ade80; box-shadow: 0 0 0 3px rgba(74, 222, 128, 0.25); }
-.open.shut i { background: #f87171; box-shadow: 0 0 0 3px rgba(248, 113, 113, 0.25); }
-.orn-wrap { color: var(--saffron); overflow: hidden; }
+/* ---- Баш жак: бир сап, тамак биринчи экранда көрүнсүн ---- */
+.head { background: var(--night); color: #fff; }
+.head-in { display: flex; align-items: center; gap: 0.75rem; min-height: 64px; padding-top: calc(0.5rem + env(safe-area-inset-top)); padding-bottom: 0.5rem; }
+.logo { width: 38px; height: 38px; border-radius: 10px; object-fit: cover; flex: none; }
+.name { font-size: 1.55rem; font-weight: 700; line-height: 1.1; margin: 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.open { display: inline-flex; align-items: center; gap: 0.45rem; font-size: 0.88rem; white-space: nowrap; color: #e3e5f2; }
+.head-in .hrs { overflow: hidden; }
+@media (max-width: 359px) { .hrs { display: none; } }
+.open i { width: 8px; height: 8px; border-radius: 50%; background: #4ade80; }
+.open.shut i { background: #f87171; }
+.table { background: var(--saffron); color: var(--ink); font-weight: 800; font-size: 0.9rem; padding: 0.25rem 0.6rem; border-radius: 8px; white-space: nowrap; }
+.head :deep(.lang) { margin-left: auto; flex: none; background: rgba(255, 255, 255, 0.1); }
+.head :deep(.lang button) { color: #c9cce0; }
+.head :deep(.lang button.on) { color: var(--ink); background: #fff; }
 
-.closed { background: var(--brand); color: #fff; text-align: center; padding: 0.7rem; font-weight: 700; }
-.active-order { display: flex; justify-content: center; align-items: baseline; gap: 0.7rem; background: var(--saffron); color: var(--ink); padding: 0.7rem; font-weight: 800; text-decoration: none; }
+.closed { background: var(--saffron); color: var(--ink); text-align: center; padding: 0.7rem; font-weight: 700; }
+.active-order { display: flex; justify-content: center; align-items: baseline; gap: 0.7rem; background: var(--saffron-soft); color: var(--ink); padding: 0.7rem; font-weight: 800; text-decoration: none; }
 
-/* ---- Издөө жана категориялар ---- */
-.sticky { position: sticky; top: 0; z-index: 10; background: rgba(243, 244, 248, 0.9); backdrop-filter: saturate(1.4) blur(12px); -webkit-backdrop-filter: saturate(1.4) blur(12px); border-bottom: 1px solid var(--line); }
-.sticky-in { padding-top: 0.7rem; padding-bottom: 0.7rem; display: flex; flex-direction: column; gap: 0.6rem; }
-.search { position: relative; display: block; }
-.search svg { position: absolute; left: 0.85rem; top: 50%; width: 18px; height: 18px; transform: translateY(-50%); fill: none; stroke: var(--muted); stroke-width: 2; stroke-linecap: round; }
-.search input { padding-left: 2.5rem; border-radius: 999px; min-height: 44px; background: #fff; }
-.chips { display: flex; gap: 0.45rem; overflow-x: auto; scrollbar-width: none; margin: 0 -1rem; padding: 0 1rem; }
-.chips::-webkit-scrollbar { display: none; }
-.chips button { flex: none; border: 1px solid var(--line); background: #fff; color: var(--ink); border-radius: 999px; padding: 0.45rem 1rem; font: inherit; font-weight: 700; font-size: 0.92rem; cursor: pointer; min-height: 38px; transition: background 0.2s, color 0.2s, border-color 0.2s, transform 0.12s; }
-.chips button:active { transform: scale(0.96); }
-.chips button.on { background: var(--night); color: #fff; border-color: var(--night); }
+/* ---- Категориялар жана издөө ---- */
+.sticky { position: sticky; top: 0; z-index: 10; background: #fff; border-bottom: 1px solid var(--line); }
+.sticky-in { display: flex; align-items: center; gap: 0.5rem; height: 56px; padding-top: 0; padding-bottom: 0; }
+.tabs { position: relative; flex: 1; min-width: 0; display: flex; gap: 1.4rem; height: 100%; overflow-x: auto; scrollbar-width: none; }
+.tabs::-webkit-scrollbar { display: none; }
+.tabs button { flex: none; border: 0; background: none; padding: 0; font: inherit; font-weight: 700; color: var(--muted); cursor: pointer; transition: color 0.25s; }
+.tabs button.on, .tabs button:hover { color: var(--ink); }
+.line { position: absolute; left: 0; bottom: 0; width: 100px; height: 3px; background: var(--brand); transform-origin: 0 50%; transition: transform 0.35s var(--ease-out); }
+.find { flex: none; width: 44px; height: 44px; margin-right: -0.6rem; border: 0; background: none; color: var(--ink); display: grid; place-items: center; cursor: pointer; border-radius: 10px; }
+.find svg { width: 23px; height: 23px; }
+.search { position: relative; flex: 1; display: block; }
+.search svg { position: absolute; left: 0.8rem; top: 50%; width: 18px; height: 18px; transform: translateY(-50%); color: var(--muted); }
+.search input { padding-left: 2.4rem; min-height: 42px; background: var(--bg); }
+.search input::-webkit-search-cancel-button { display: none; }
 
-/* ---- Меню ---- */
-.table-note { display: inline-block; font-weight: 800; background: var(--night); color: #fff; padding: 0.35rem 0.9rem; border-radius: 999px; }
-.cat { margin-top: 1.8rem; scroll-margin-top: 140px; }
-.cat h2 { display: flex; align-items: baseline; gap: 0.5rem; font-size: 1.3rem; margin-bottom: 0.9rem; }
-.count { font-family: var(--font-body); font-size: 0.85rem; font-weight: 700; color: var(--muted); }
-/* Карточка бардык экранда бирдей: кенен экранда жөн гана катарга көбүрөөк батат */
-.items { display: grid; gap: 0.8rem; grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr)); }
-
-.item { display: flex; gap: 0.9rem; background: var(--surface); border-radius: var(--radius); padding: 0.6rem; box-shadow: var(--shadow); border: 1px solid transparent; transition: border-color 0.25s, box-shadow 0.25s; }
-.item.incart { border-color: var(--saffron); }
-.item.off { opacity: 0.55; }
-.item.off .pic { filter: grayscale(1); }
-.pic { position: relative; width: 116px; aspect-ratio: 1; flex: none; border-radius: 12px; display: grid; place-items: center; overflow: hidden; align-self: flex-start; }
-.pic img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transform: scale(1.04); transition: opacity 0.5s, transform 0.8s var(--ease-out); }
-.pic img.in { opacity: 1; transform: none; }
-.emoji { font-size: 3.4rem; filter: drop-shadow(0 6px 8px rgba(28, 32, 56, 0.18)); }
-.tone-0 { background: radial-gradient(circle at 30% 25%, #fff2e3, #fbd9c4); }
-.tone-1 { background: radial-gradient(circle at 30% 25%, #f1faec, #cfe9c7); }
-.tone-2 { background: radial-gradient(circle at 30% 25%, #eef4ff, #cddcf6); }
-.tone-3 { background: radial-gradient(circle at 30% 25%, #fff7e0, #f6e0a8); }
-.na { position: absolute; left: 6px; bottom: 6px; background: var(--night); color: #fff; font-size: 0.72rem; font-weight: 700; padding: 0.15rem 0.5rem; border-radius: 999px; }
-.body { flex: 1; display: flex; flex-direction: column; min-width: 0; padding: 0.15rem 0.1rem 0.1rem 0; }
-.body h3 { margin: 0 0 0.25rem; font-size: 1.02rem; line-height: 1.25; }
-.desc { margin: 0 0 0.6rem; flex: 1; color: var(--muted); font-size: 0.86rem; line-height: 1.4; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-.foot { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; }
-.pw { display: flex; flex-direction: column; }
-.price { font-family: var(--font-display); font-weight: 600; font-size: 1.05rem; letter-spacing: -0.01em; }
-.weight { color: var(--muted); font-size: 0.8rem; }
-
-/* «+» баскычы жана −/+ */
-.add { width: 42px; height: 42px; border-radius: 50%; border: 0; background: var(--brand); color: #fff; display: grid; place-items: center; cursor: pointer; flex: none; transition: transform 0.15s var(--ease-spring), background 0.2s; box-shadow: 0 4px 12px rgba(198, 43, 50, 0.32); }
-.add svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2.6; stroke-linecap: round; }
-.add:hover { background: var(--brand-dark); transform: rotate(90deg); }
+/* ---- Меню: сүрөт башкы орунда ---- */
+.menu { padding-top: 0; }
+.cat { padding-top: 1.3rem; }
+.cat h2 { font-size: 1.4rem; font-weight: 700; margin: 0 0 0.8rem; }
+.items { display: grid; gap: 1.2rem 0.8rem; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.item { position: relative; }
+.pic, .ghost { position: relative; aspect-ratio: 1; border-radius: var(--radius); overflow: hidden; display: grid; place-items: center; background: #e7e9f1; }
+.pic img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity 0.4s, transform 0.5s var(--ease-out); }
+.pic img.in { opacity: 1; }
+.item:hover .pic img { transform: scale(1.04); }
+.emoji { font-size: 4.2rem; }
+.tone-0 { background: #fde6d6; } .tone-1 { background: #dcefd6; } .tone-2 { background: #dbe6f8; } .tone-3 { background: #f9ebc2; }
+.item h3 { margin: 0.6rem 0 0.1rem; font-size: 1.02rem; line-height: 1.25; }
+.cost { margin: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 0.45rem; }
+.price { font-family: var(--font-display); font-weight: 700; letter-spacing: -0.01em; }
+.weight { color: var(--muted); font-size: 0.88rem; }
+.item.off .pic img, .item.off .emoji { filter: grayscale(1); opacity: 0.55; }
+.item.off h3, .item.off .price { color: var(--muted); }
+.na { position: absolute; left: 8px; bottom: 8px; background: var(--night); color: #fff; font-size: 0.82rem; font-weight: 700; padding: 0.25rem 0.6rem; border-radius: 8px; }
+/* Бүт карточка басылат, «+» анын үстүндө турат */
+.more { position: absolute; inset: 0; border: 0; background: none; cursor: pointer; border-radius: var(--radius); }
+.buy { position: absolute; left: 0; right: 0; top: 0; aspect-ratio: 1; display: flex; align-items: flex-end; justify-content: flex-end; padding: 8px; pointer-events: none; }
+.buy > * { pointer-events: auto; }
+.add { width: 44px; height: 44px; border-radius: 12px; border: 0; background: var(--brand); color: #fff; display: grid; place-items: center; cursor: pointer; box-shadow: 0 3px 10px rgba(28, 32, 56, 0.28); transition: background 0.2s, transform 0.15s var(--ease-out); }
+.add svg { width: 22px; height: 22px; stroke-width: 2.4; }
+.add:hover { background: var(--brand-dark); }
 .add:active { transform: scale(0.9); }
-.stepper { display: inline-flex; align-items: center; background: var(--night); color: #fff; border-radius: 999px; padding: 3px; }
-.stepper button { width: 36px; height: 36px; border-radius: 50%; border: 0; background: transparent; color: #fff; font: inherit; font-size: 1.2rem; font-weight: 700; cursor: pointer; }
-.stepper button:hover { background: rgba(255, 255, 255, 0.12); }
-.stepper b { min-width: 1.6rem; text-align: center; font-family: var(--font-display); font-weight: 600; }
-.tick { animation: bump 0.35s var(--ease-out); }
-.swap-enter-active, .swap-leave-active { transition: opacity 0.16s, transform 0.22s var(--ease-spring); }
-.swap-enter-from, .swap-leave-to { opacity: 0; transform: scale(0.6); }
+.stepper { display: inline-flex; align-items: center; justify-content: space-between; flex: none; width: 118px; height: 44px; border-radius: 12px; background: var(--night); color: #fff; }
+.buy .stepper { box-shadow: 0 3px 10px rgba(28, 32, 56, 0.28); }
+.stepper button { width: 44px; height: 44px; border: 0; background: none; color: inherit; font: inherit; font-size: 1.2rem; font-weight: 700; cursor: pointer; }
+.stepper b { min-width: 1.4rem; text-align: center; }
+.tick { display: inline-block; animation: bump 0.35s var(--ease-out); }
+.empty p { margin: 0 0 1rem; }
+@media (min-width: 620px) { .items { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1.6rem 1.1rem; } }
+@media (min-width: 940px) { .items { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 2rem 1.5rem; } }
+
+.swap-enter-active, .swap-leave-active { transition: opacity 0.14s, transform 0.2s var(--ease-out); }
+.swap-enter-from, .swap-leave-to { opacity: 0; transform: scale(0.92); }
 
 /* ---- Себет тилкеси ---- */
-.cart-bar { position: fixed; left: 50%; bottom: calc(1rem + env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 30; width: min(calc(100vw - 2rem), 480px); display: flex; align-items: center; gap: 0.8rem; padding: 0.55rem 1.2rem 0.55rem 0.55rem; min-height: 60px; border: 0; border-radius: 999px; background: var(--night); color: #fff; font: inherit; cursor: pointer; box-shadow: 0 0 0 1px #4a5078, 0 14px 34px rgba(28, 32, 56, 0.38); }
-.cart-bar .cnt { width: 46px; height: 46px; border-radius: 50%; background: var(--saffron); color: var(--ink); display: grid; place-items: center; font-family: var(--font-display); font-weight: 700; font-size: 1.05rem; animation: bump 0.4s var(--ease-out); }
-.cart-bar .lbl { font-weight: 800; font-size: 1.05rem; }
-.cart-bar .sum { margin-left: auto; font-family: var(--font-display); font-weight: 600; font-size: 1.1rem; }
-.rise-enter-active { transition: transform 0.45s var(--ease-spring), opacity 0.2s; }
+.cart-bar { position: fixed; left: 50%; bottom: calc(1rem + env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 30; width: min(calc(100vw - 2rem), 460px); display: flex; align-items: center; gap: 0.7rem; min-height: 58px; padding: 0 1.2rem; border: 0; border-radius: 14px; background: var(--brand); color: #fff; font: inherit; font-size: 1.05rem; font-weight: 700; cursor: pointer; box-shadow: 0 10px 28px rgba(28, 32, 56, 0.32); }
+.cnt { min-width: 30px; height: 30px; padding: 0 0.5rem; border-radius: 8px; background: #fff; color: var(--brand); display: grid; place-items: center; font-weight: 800; font-size: 0.98rem; animation: bump 0.4s var(--ease-out) 0.35s; }
+.sum { margin-left: auto; font-family: var(--font-display); font-weight: 700; }
+.rise-enter-active { transition: transform 0.4s var(--ease-out), opacity 0.2s; }
 .rise-leave-active { transition: transform 0.25s ease-in, opacity 0.2s; }
 .rise-enter-from, .rise-leave-to { transform: translate(-50%, 140%); opacity: 0; }
 
-/* ---- Себет жана заказ ---- */
-.lines { list-style: none; padding: 0; margin: 0 0 1rem; }
-.lines li { display: flex; align-items: center; gap: 0.7rem; padding: 0.7rem 0; border-bottom: 1px solid var(--line); }
-.em { width: 44px; height: 44px; border-radius: 12px; background: var(--saffron-soft); display: grid; place-items: center; font-size: 1.5rem; flex: none; overflow: hidden; }
+/* ---- Себет жана заказ берүү ---- */
+.sheet-leave-active, .sheet-leave-active .modal { transition: opacity 0.2s, transform 0.2s ease-in; }
+.sheet-leave-to { opacity: 0; }
+.sheet-leave-to .modal { transform: translateY(12px); }
+.step-enter-active, .step-leave-active { transition: opacity 0.15s, transform 0.22s var(--ease-out); }
+.step-enter-from { opacity: 0; transform: translateX(18px); }
+.step-leave-to { opacity: 0; transform: translateX(-18px); }
+.sheet-top { display: flex; align-items: center; gap: 0.7rem; margin-bottom: 1rem; }
+.sheet-top h2 { margin: 0; font-size: 1.4rem; font-weight: 700; }
+.round { width: 44px; height: 44px; border: 0; border-radius: 12px; background: var(--bg); color: var(--ink); display: grid; place-items: center; cursor: pointer; }
+.round svg { width: 22px; height: 22px; }
+h2 + .round { margin-left: auto; }
+.lines { list-style: none; padding: 0; margin: 0 0 1.2rem; position: relative; }
+.lines li { display: flex; align-items: center; gap: 0.8rem; padding: 0.7rem 0; border-bottom: 1px solid var(--line); background: #fff; }
+.line-move, .line-leave-active { transition: transform 0.28s var(--ease-out), opacity 0.2s; }
+.line-leave-active { position: absolute; left: 0; right: 0; }
+.line-leave-to { opacity: 0; transform: translateX(-24px); }
+.em { width: 56px; height: 56px; border-radius: 12px; background: var(--bg); display: grid; place-items: center; font-size: 1.8rem; flex: none; overflow: hidden; }
 .em img { width: 100%; height: 100%; object-fit: cover; }
-.ln { flex: 1; min-width: 0; }
-.qty { display: inline-flex; align-items: center; gap: 0.5rem; }
-.qty b { min-width: 1.2rem; text-align: center; }
-.total { font-size: 1.15rem; padding: 0.7rem 0; }
-.total b { font-family: var(--font-display); font-weight: 600; }
-.radio { display: flex; align-items: center; gap: 0.6rem; padding: 0.7rem 0.8rem; border: 1px solid var(--line); border-radius: 12px; cursor: pointer; transition: border-color 0.2s, background 0.2s; }
-.radio:has(input:checked) { border-color: var(--night); background: #f7f8fb; }
-.radio input { accent-color: var(--brand); }
-.qrbox { display: flex; gap: 1rem; align-items: center; background: #f7f8fb; border-radius: 12px; padding: 0.8rem; }
+.ln { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.3; }
+.go { width: 100%; min-height: 56px; justify-content: space-between; padding: 0 1.2rem; font-size: 1.05rem; }
+.go + .btn { margin-top: 0.4rem; color: var(--muted); }
+form .field { margin-top: 1rem; }
+form .field > span, form legend { font-size: 0.95rem; font-weight: 700; color: var(--ink); }
+form input:not([type='radio']), form textarea { scroll-margin-top: 4rem; min-height: 48px; border-color: #c4c8d6; }
+.bad input { border-color: var(--danger) !important; animation: nudge 0.3s var(--ease-out); }
+@keyframes nudge { 25% { transform: translateX(-5px); } 60% { transform: translateX(4px); } }
+.field .err { font-size: 0.9rem; font-weight: 600; }
+.wide { display: flex; }
+.wide button { flex: 1; min-height: 42px; }
+.from-qr { display: flex; align-items: center; gap: 0.6rem; margin: 1rem 0 0; font-weight: 600; }
+.from-qr b { background: var(--saffron); border-radius: 8px; padding: 0.15rem 0.7rem; font-family: var(--font-display); font-size: 1.1rem; }
+.pays { border: 0; padding: 0; margin: 1rem 0 0; min-width: 0; }
+.pays legend { padding: 0; margin-bottom: 0.4rem; }
+.radio { display: flex; align-items: center; gap: 0.7rem; min-height: 50px; padding: 0 0.9rem; border: 1px solid #c4c8d6; border-radius: 10px; cursor: pointer; font-weight: 600; transition: border-color 0.2s, box-shadow 0.2s; }
+.radio:has(input:checked) { border-color: var(--night); box-shadow: inset 0 0 0 1px var(--night); }
+.radio input { accent-color: var(--brand); width: 20px; height: 20px; margin: 0; }
+.qrbox { display: flex; gap: 1rem; align-items: center; background: var(--bg); border-radius: 12px; padding: 0.8rem; margin-top: 0.6rem; }
 .qrbox img { width: 140px; height: 140px; border-radius: 8px; background: #fff; }
+form .go { margin-top: 1.3rem; }
 /* ---- Футер: үстү шырдактын жээги, анан кардарга керектүүсү — ачыкпы, кантип чалат, кайда барат ---- */
 .site-foot { background: var(--night); color: #c9cce0; margin-top: 3.5rem; padding-bottom: calc(1.2rem + env(safe-area-inset-bottom)); }
 .site-foot.has-cart { padding-bottom: calc(6.5rem + env(safe-area-inset-bottom)); }
