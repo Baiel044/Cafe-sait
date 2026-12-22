@@ -96,7 +96,7 @@ onUnmounted(() => offs.forEach((f) => f()));
 .head.h-cancelled, .head.h-refunded { background: #5a5f78; }
 .lbl { color: #c9cce0; font-weight: 700; }
 .h-ready .lbl { color: #d7f5e6; }
-.number { font-family: var(--font-display); font-size: clamp(4.5rem, 24vw, 6.5rem); font-weight: 700; line-height: 1; letter-spacing: -0.04em; animation: bump 0.5s var(--ease-out); }
+.number { font-family: var(--font-display); font-size: 5rem; font-weight: 700; line-height: 1; letter-spacing: -0.04em; animation: bump 0.5s var(--ease-out); }
 .state { display: inline-block; margin-top: 0.5rem; background: var(--saffron); color: var(--ink); font-weight: 800; padding: 0.35rem 1rem; border-radius: 999px; }
 .orn { color: var(--saffron); overflow: hidden; margin-top: 1.1rem; opacity: 0.9; }
 .h-ready .orn { color: #fff; }
