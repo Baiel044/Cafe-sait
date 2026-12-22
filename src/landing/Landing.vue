@@ -28,6 +28,7 @@
               <a class="cta" href="#contact">{{ c.cta }}</a>
               <a class="ghost" href="./" target="_blank" rel="noopener">{{ c.demo }}</a>
             </div>
+            <a v-if="promo" class="offer" href="#price"><b>{{ c.promo }} {{ promo.untilText[locale] }}:</b><span>{{ c.promoLine(money(promo.setup), money(PRICE.setup)) }}</span></a>
           </div>
           <OrderSim :key="locale" :s="c.sim" />
         </div>
@@ -80,11 +81,16 @@
       <section id="price" class="w sec">
         <h2>{{ c.priceTitle }}</h2>
         <div class="prices">
-          <div v-for="[name, sum, list] in [[c.setup, PRICE.setup, c.setupList], [c.monthly, PRICE.monthly, c.monthlyList]]" :key="name">
-            <h3>{{ name }}</h3>
+          <div v-for="[name, sum, list, old] in [[c.setup, promo ? promo.setup : PRICE.setup, c.setupList, promo && PRICE.setup], [c.monthly, PRICE.monthly, c.monthlyList]]" :key="name">
+            <div class="price-top"><h3>{{ name }}</h3><span v-if="old" class="tag">{{ c.promo }} {{ promo.untilText[locale] }}</span></div>
             <p class="sum num">{{ money(sum) }} <small>{{ c.som }}</small></p>
+            <p v-if="old" class="old num">{{ c.oldPrice }}: <s>{{ money(old) }} {{ c.som }}</s></p>
             <ul><li v-for="x in list" :key="x"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5" /></svg>{{ x }}</li></ul>
           </div>
+        </div>
+        <div class="halves">
+          <p>{{ c.payTitle }}</p>
+          <ul><li v-for="x in c.pay" :key="x"><b class="num">50%</b> {{ x }}</li></ul>
         </div>
         <p class="sub">{{ c.priceNote }}</p>
       </section>
@@ -157,7 +163,8 @@
 import { ref, reactive, computed, nextTick, watch } from 'vue';
 import { locale, setLocale } from '../i18n.js';
 import { HORN } from '../utils/ornament.js';
-import { content, PHONE, PRICE } from './content.js';
+import { startOfDayTs, addDays } from '../utils/time.js';
+import { content, PHONE, PRICE, PROMO } from './content.js';
 import OrderSim from './OrderSim.vue';
 import BeforeAfter from './BeforeAfter.vue';
 
@@ -173,6 +180,9 @@ const number = PHONE.replace(/\D/g, '');
 const tel = 'tel:+' + number;
 const waUrl = (text) => `https://wa.me/${number}${text ? '?text=' + encodeURIComponent(text) : ''}`;
 watch(locale, () => (document.title = c.value.brand + ': ' + c.value.h1), { immediate: true });
+
+// Акциянын акыркы күнү толук кирет, эртеси негизги баа чыгат
+const promo = PROMO && Date.now() < startOfDayTs(addDays(PROMO.until, 1)) ? PROMO : null;
 
 const menuOpen = ref(false);
 
@@ -265,6 +275,9 @@ h1 { font-size: clamp(2.05rem, 5.1vw, 3.6rem); font-weight: 700; line-height: 1.
 .lead { margin-top: 1.3rem; font-size: 1.15rem; max-width: 34em; }
 .hero .lead, .contact .lead { color: #d5d8e8; }
 .acts { display: flex; flex-wrap: wrap; gap: 0.8rem; margin-top: 2rem; }
+.offer { display: flex; flex-wrap: wrap; gap: 0 0.6rem; margin-top: 1.4rem; width: fit-content; color: #fff; text-decoration: none; }
+.offer b { color: var(--saffron); }
+.offer:hover span { text-decoration: underline; text-underline-offset: 4px; }
 @media (max-width: 900px) { .hero-in { grid-template-columns: minmax(0, 1fr); gap: 2.8rem; } }
 @media (max-width: 520px) { .acts > * { width: 100%; } }
 
@@ -325,6 +338,14 @@ h1 { font-size: clamp(2.05rem, 5.1vw, 3.6rem); font-weight: 700; line-height: 1.
 .prices > div + div { border-left: 1px solid var(--line); }
 .sum { font-family: var(--font-display); font-weight: 700; font-size: clamp(2.3rem, 6vw, 3.6rem); line-height: 1.1; letter-spacing: -0.03em; margin: 0.8rem 0 1.4rem; white-space: nowrap; }
 .sum small { font-size: 0.4em; letter-spacing: 0; }
+.price-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem 1rem; min-height: 34px; }
+.tag { background: var(--saffron); font-weight: 700; font-size: 0.95rem; padding: 0.2rem 0.7rem; border-radius: 8px; }
+.old { margin: -0.9rem 0 1.4rem; color: var(--muted); }
+.old s { text-decoration-thickness: 2px; }
+.halves { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.4rem 2rem; margin-top: 1.6rem; }
+.halves p { font-weight: 700; }
+.halves ul { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 0.3rem 2rem; }
+.halves b { font-weight: 800; }
 .prices ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.6rem; }
 .prices li { display: flex; align-items: center; gap: 0.7rem; }
 .prices svg { width: 22px; height: 22px; flex: none; stroke: #b57a05; stroke-width: 2.6; }
