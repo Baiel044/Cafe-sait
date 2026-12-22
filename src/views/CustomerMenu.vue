@@ -18,14 +18,14 @@
 
     <div ref="bar" class="sticky">
       <div class="container sticky-in">
-        <Transition name="swap" mode="out-in">
+        <Transition name="swap" mode="out-in" @enter="movePill">
           <label v-if="searching" key="s" class="search">
             <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
             <input ref="searchEl" v-model="q" type="search" :placeholder="t('search')" :aria-label="t('search2')" @keydown.esc="closeSearch" />
           </label>
           <nav v-else key="t" ref="tabs" class="tabs" :aria-label="t('categories')">
+            <i class="pill" :style="pill" aria-hidden="true"></i>
             <button v-for="c in visibleCats" :key="c.id" :data-cat="c.id" :class="{ on: activeCat === c.id }" :aria-current="activeCat === c.id || undefined" @click="goTo(c.id)">{{ catName(c) }}</button>
-            <i class="line" :style="{ transform: `translateX(${line.x}px) scaleX(${line.w / 100})` }" aria-hidden="true"></i>
           </nav>
         </Transition>
         <button type="button" class="find" :aria-label="searching ? t('closeSearch') : t('search2')" :aria-expanded="searching" @click="searching ? closeSearch() : openSearch()">
@@ -36,33 +36,40 @@
 
     <main class="container menu">
       <section v-if="!loaded" class="cat" aria-hidden="true"><div class="items"><div v-for="i in 4" :key="i" class="ghost"></div></div></section>
-      <section v-for="c in visibleCats" :id="'cat-' + c.id" :key="c.id" class="cat">
-        <h2>{{ catName(c) }}</h2>
-        <div class="items">
-          <article v-for="it in itemsOf(c.id)" :key="it.id" class="item" :class="{ off: !it.is_available }">
-            <div class="pic" :class="tone(c)" :style="morphId === it.id && !dish ? { viewTransitionName: 'dish' } : null">
-              <img v-if="it.image_url" :src="it.image_url" alt="" loading="lazy" decoding="async" @load="(e) => e.target.classList.add('in')" @error="it.image_url = null" />
-              <span v-else class="emoji" aria-hidden="true">{{ it.emoji }}</span>
-              <span v-if="!it.is_available" class="na">{{ t('unavailable') }}</span>
-            </div>
-            <h3>{{ it.name }}</h3>
-            <p class="cost"><span class="price num">{{ formatSom(it.price) }}</span><span v-if="it.weight" class="weight">{{ it.weight }}</span></p>
-            <button type="button" class="more" :aria-label="`${it.name}, ${formatSom(it.price)}`" @click="openDish(it, c)"></button>
-            <div v-if="it.is_available && cafe.accepting_orders" class="buy">
-              <Transition name="swap" mode="out-in">
-                <div v-if="cart.qtyOf(it.id)" key="q" class="stepper">
-                  <button :aria-label="'− ' + it.name" @click="cart.dec(it.id)">−</button>
-                  <b :key="cart.qtyOf(it.id)" class="num tick">{{ cart.qtyOf(it.id) }}</b>
-                  <button :aria-label="'+ ' + it.name" @click="add(it, $event)">+</button>
+      <Transition :name="forward ? 'next' : 'prev'" mode="out-in">
+        <div :key="q.trim() ? 'search' : activeCat">
+          <section v-for="c in shownCats" :key="c.id" class="cat">
+            <h2 :class="{ vh: !q.trim() }">{{ catName(c) }}</h2>
+            <div class="items">
+              <article v-for="it in itemsOf(c.id)" :key="it.id" class="item" :class="{ off: !it.is_available }">
+                <div class="pic" :class="tone(c)" :style="morphId === it.id && !dish ? { viewTransitionName: 'dish' } : null">
+                  <img v-if="it.image_url" :src="it.image_url" alt="" loading="lazy" decoding="async" @load="(e) => e.target.classList.add('in')" @error="it.image_url = null" />
+                  <span v-else class="emoji" aria-hidden="true">{{ it.emoji }}</span>
+                  <span v-if="!it.is_available" class="na">{{ t('unavailable') }}</span>
                 </div>
-                <button v-else key="a" class="add" :aria-label="t('addToCart') + ': ' + it.name" @click="add(it, $event)">
-                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
-                </button>
-              </Transition>
+                <h3>{{ it.name }}</h3>
+                <p class="cost"><span class="price num">{{ formatSom(it.price) }}</span><span v-if="it.weight" class="weight">{{ it.weight }}</span></p>
+                <button type="button" class="more" :aria-label="`${it.name}, ${formatSom(it.price)}`" @click="openDish(it, c)"></button>
+                <div v-if="it.is_available && cafe.accepting_orders" class="buy">
+                  <Transition name="swap" mode="out-in">
+                    <div v-if="cart.qtyOf(it.id)" key="q" class="stepper">
+                      <button :aria-label="'− ' + it.name" @click="cart.dec(it.id)">−</button>
+                      <b :key="cart.qtyOf(it.id)" class="num tick">{{ cart.qtyOf(it.id) }}</b>
+                      <button :aria-label="'+ ' + it.name" @click="add(it, $event)">+</button>
+                    </div>
+                    <button v-else key="a" class="add" :aria-label="t('addToCart') + ': ' + it.name" @click="add(it, $event)">
+                      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
+                    </button>
+                  </Transition>
+                </div>
+              </article>
             </div>
-          </article>
+          </section>
+          <button v-if="nextCat && !q.trim()" type="button" class="next-cat" @click="goTo(nextCat.id)">
+            <span>{{ t('nextCat') }}</span><b>{{ catName(nextCat) }}</b><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7" /></svg>
+          </button>
         </div>
-      </section>
+      </Transition>
       <div v-if="loaded && !visibleCats.length" class="empty">
         <p>{{ q ? t('nothingFound') : t('noData') }}</p>
         <button v-if="q" class="btn" @click="q = ''">{{ t('clearSearch') }}</button>
@@ -261,36 +268,32 @@ const imgOf = (id) => items.value.find((i) => i.id === id)?.image_url || null;
 const itemsOf = (cid) => filtered.value.filter((i) => i.category_id === cid);
 const visibleCats = computed(() => categories.value.filter((c) => itemsOf(c.id).length));
 
-// ---- Категориялар: сыдырганда азыркысы өзү белгиленет, сызык ага жылат ----
+// ---- Категориялар: бирден ачылат, баары дайыма көрүнөт. Издөө бүт менюдан издейт ----
 const bar = ref(null);
 const tabs = ref(null);
-const line = reactive({ x: 0, w: 0 });
-let jumpUntil = 0; // басып өткөндө жолдогу категориялар белгиленбесин
-function spy() {
-  if (Date.now() < jumpUntil || !bar.value) return;
-  const edge = bar.value.getBoundingClientRect().bottom + 40;
-  let cur = visibleCats.value[0]?.id ?? null;
-  for (const c of visibleCats.value) {
-    const el = document.getElementById('cat-' + c.id);
-    if (el && el.getBoundingClientRect().top <= edge) cur = c.id;
-  }
-  activeCat.value = cur;
-}
+const pill = ref({});
+const forward = ref(true); // жаңы категория кайсы жактан келет
+const shownCats = computed(() => (q.value.trim() ? visibleCats.value : visibleCats.value.filter((c) => c.id === activeCat.value)));
+const nextCat = computed(() => visibleCats.value[visibleCats.value.findIndex((c) => c.id === activeCat.value) + 1]);
+// Админ категорияны жашырса, биринчисине кайтабыз
+watch(visibleCats, (list) => {
+  if (!q.value.trim() && !list.some((c) => c.id === activeCat.value)) activeCat.value = list[0]?.id ?? null;
+});
 function goTo(id) {
-  const el = document.getElementById('cat-' + id);
-  if (!el) return;
+  const order = visibleCats.value.map((c) => c.id);
+  forward.value = order.indexOf(id) >= order.indexOf(activeCat.value);
   activeCat.value = id;
-  jumpUntil = Date.now() + 900;
-  window.scrollTo({ top: el.getBoundingClientRect().top + scrollY - bar.value.offsetHeight, behavior: reduced() ? 'auto' : 'smooth' });
+  toMenuTop();
 }
-function moveLine() {
+function toMenuTop() {
+  const top = bar.value.parentElement.querySelector('.menu').getBoundingClientRect().top + scrollY - bar.value.offsetHeight;
+  if (scrollY > top) window.scrollTo({ top });
+}
+function movePill() {
   const btn = tabs.value?.querySelector(`[data-cat="${activeCat.value}"]`);
-  if (!btn) return;
-  line.x = btn.offsetLeft;
-  line.w = btn.offsetWidth;
-  tabs.value.scrollTo({ left: btn.offsetLeft - 40, behavior: reduced() ? 'auto' : 'smooth' });
+  if (btn) pill.value = { transform: `translate(${btn.offsetLeft}px, ${btn.offsetTop}px)`, width: btn.offsetWidth + 'px', height: btn.offsetHeight + 'px' };
 }
-watch([activeCat, visibleCats, locale, tabs], () => nextTick(moveLine), { flush: 'post' });
+watch([activeCat, visibleCats, locale, tabs], () => nextTick(movePill), { flush: 'post' });
 
 // ---- Издөө ----
 const searching = ref(false);
@@ -304,10 +307,7 @@ function closeSearch() {
   q.value = '';
 }
 // Издөөнүн жыйынтыгы менюнун башынан көрүнсүн
-watch(q, () => {
-  const top = bar.value.parentElement.querySelector('.menu').getBoundingClientRect().top + scrollY - bar.value.offsetHeight;
-  if (scrollY > top) window.scrollTo({ top });
-});
+watch(q, toMenuTop);
 
 // ---- Тамактын терезеси: сүрөт карточкадан чоңоюп чыгат, жапканда ордуна кайтат ----
 const dish = ref(null);
@@ -476,13 +476,10 @@ watch(() => form.type, (v) => { if (v === 'dine_in' && tableNumber.value) form.t
 
 let off;
 onMounted(async () => {
-  addEventListener('scroll', spy, { passive: true });
-  addEventListener('resize', moveLine);
+  addEventListener('resize', movePill);
   addEventListener('keydown', onKey);
   await load();
-  await nextTick();
-  spy();
-  document.fonts?.ready.then(moveLine);
+  document.fonts?.ready.then(movePill);
   await resolveTable();
   off = realtime.on('menu:updated', load); // админдин өзгөртүүсү дароо көрүнөт
 });
@@ -490,8 +487,7 @@ const clock = setInterval(() => (minuteNow.value = bishkekMinute()), 30_000);
 onUnmounted(() => {
   off?.();
   clearInterval(clock);
-  removeEventListener('scroll', spy);
-  removeEventListener('resize', moveLine);
+  removeEventListener('resize', movePill);
   removeEventListener('keydown', onKey);
 });
 
@@ -525,12 +521,14 @@ svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; 
 
 /* ---- Категориялар жана издөө ---- */
 .sticky { position: sticky; top: 0; z-index: 10; background: #fff; border-bottom: 1px solid var(--line); }
-.sticky-in { display: flex; align-items: center; gap: 0.5rem; height: 56px; padding-top: 0; padding-bottom: 0; }
-.tabs { position: relative; flex: 1; min-width: 0; display: flex; gap: 1.4rem; height: 100%; overflow-x: auto; scrollbar-width: none; }
-.tabs::-webkit-scrollbar { display: none; }
-.tabs button { flex: none; border: 0; background: none; padding: 0; font: inherit; font-weight: 700; color: var(--muted); cursor: pointer; transition: color 0.25s; }
-.tabs button.on, .tabs button:hover { color: var(--ink); }
-.line { position: absolute; left: 0; bottom: 0; width: 100px; height: 3px; background: var(--brand); transform-origin: 0 50%; transition: transform 0.35s var(--ease-out); }
+.sticky-in { display: flex; align-items: center; gap: 0.6rem; padding-top: 0.5rem; padding-bottom: 0.5rem; }
+/* Телефондо эки катар, кеңири экранда бир катар: капталга сыдырылбайт */
+.tabs { position: relative; flex: 1; min-width: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.35rem; }
+.tabs button { position: relative; min-height: 42px; border: 0; background: none; padding: 0.2rem 0.6rem; border-radius: 10px; font: inherit; font-weight: 700; line-height: 1.15; color: var(--ink); cursor: pointer; overflow-wrap: anywhere; transition: color 0.2s, background 0.2s; box-shadow: inset 0 0 0 1px var(--line); }
+.tabs button.on { color: #fff; box-shadow: none; }
+.tabs button:not(.on):hover { background: var(--bg); }
+.pill { position: absolute; left: 0; top: 0; border-radius: 10px; background: var(--night); transition: transform 0.32s var(--ease-out), width 0.32s var(--ease-out), height 0.32s var(--ease-out); }
+@media (min-width: 620px) { .tabs { display: flex; flex-wrap: wrap; } .tabs button { padding: 0.2rem 1.1rem; } }
 .find { flex: none; width: 44px; height: 44px; margin-right: -0.6rem; border: 0; background: none; color: var(--ink); display: grid; place-items: center; cursor: pointer; border-radius: 10px; }
 .find svg { width: 23px; height: 23px; }
 .search { position: relative; flex: 1; display: block; }
@@ -539,8 +537,12 @@ svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; 
 .search input::-webkit-search-cancel-button { display: none; }
 
 /* ---- Меню: сүрөт башкы орунда ---- */
-.menu { padding-top: 0; }
-.cat { padding-top: 1.3rem; }
+.menu { padding-top: 0; min-height: 70vh; }
+.cat { padding-top: 1rem; }
+.next-cat { display: flex; align-items: center; gap: 0.5rem; width: 100%; min-height: 60px; margin-top: 1.8rem; padding: 0 1.1rem; border: 1px solid var(--line); border-radius: 14px; background: #fff; color: var(--ink); font: inherit; text-align: left; cursor: pointer; transition: border-color 0.2s; }
+.next-cat:hover { border-color: var(--ink); }
+.next-cat span { color: var(--muted); }
+.next-cat svg { width: 22px; height: 22px; margin-left: auto; }
 .cat h2 { font-size: 1.4rem; font-weight: 700; margin: 0 0 0.8rem; }
 .items { display: grid; gap: 1.2rem 0.8rem; grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .item { position: relative; }
@@ -573,6 +575,12 @@ svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; 
 .empty p { margin: 0 0 1rem; }
 @media (min-width: 620px) { .items { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1.6rem 1.1rem; } }
 @media (min-width: 940px) { .items { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 2rem 1.5rem; } }
+
+.next-enter-active, .prev-enter-active { transition: opacity 0.2s, transform 0.28s var(--ease-out); }
+.next-leave-active, .prev-leave-active { transition: opacity 0.1s; }
+.next-enter-from { opacity: 0; transform: translateX(28px); }
+.prev-enter-from { opacity: 0; transform: translateX(-28px); }
+.next-leave-to, .prev-leave-to { opacity: 0; }
 
 .swap-enter-active, .swap-leave-active { transition: opacity 0.14s, transform 0.2s var(--ease-out); }
 .swap-enter-from, .swap-leave-to { opacity: 0; transform: scale(0.92); }
