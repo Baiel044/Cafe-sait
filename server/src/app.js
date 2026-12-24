@@ -8,10 +8,11 @@ import { publicRoutes } from './routes/public.js';
 import { staffRoutes } from './routes/staff.js';
 import { adminRoutes } from './routes/admin.js';
 import { reportRoutes } from './routes/reports.js';
+import { createTelegram } from './services/telegram.js';
 import { prisma } from './db.js';
 
 /** Express тиркемеси. bus — реалдуу убакыттагы окуялар (Socket.IO же тесттеги жалган bus). */
-export function createApp({ bus = { emit() {} }, config = defaultConfig } = {}) {
+export function createApp({ bus = { emit() {} }, config = defaultConfig, telegram } = {}) {
   const app = express();
   app.disable('x-powered-by');
   if (config.trustProxy) app.set('trust proxy', config.trustProxy);
@@ -38,7 +39,7 @@ export function createApp({ bus = { emit() {} }, config = defaultConfig } = {}) 
       message: { error: 'too_many_requests' },
     }),
   );
-  const deps = { bus, config };
+  const deps = { bus, config, telegram: telegram || createTelegram(config.telegram) };
   api.use(publicRoutes(deps));
   api.use(staffRoutes(deps));
   api.use('/admin', adminRoutes(deps));

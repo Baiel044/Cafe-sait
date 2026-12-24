@@ -23,6 +23,7 @@ if [ ! -f .env ]; then
   read -rp "Кафенин телефону (бош калтырса болот): " CAFE_PHONE
   read -rp "Дареги (бош калтырса болот): " CAFE_ADDRESS
   read -rp "Иш убактысы [09:00 – 23:00]: " CAFE_HOURS
+  read -rp "Telegram ботунун токени (@BotFather; бош калтырса болот): " TG_TOKEN
   # .env ичиндеги тырмакчаны бузган белгилер алынып салынат
   q() { printf "'%s'" "$(printf %s "$1" | tr -d "'\\\\")"; }
   rnd() { openssl rand -base64 24 | tr -dc 'A-Za-z0-9' | head -c "${1:-16}"; }
@@ -47,6 +48,7 @@ SEED_ADMIN_PIN=$ADMIN_PIN
 SEED_CASHIER_PASSWORD=$CASHIER_PW
 SEED_COOK_PASSWORD=$COOK_PW
 BACKUP_AT=03:30
+TELEGRAM_BOT_TOKEN=$(q "$TG_TOKEN")
 # Резервди башка жерге жөнөтүү (README): мисалы, offsite:cafe-backups
 BACKUP_REMOTE=
 ENV

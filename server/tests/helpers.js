@@ -12,7 +12,7 @@ export async function resetDb({ otherShift = true } = {}) {
   // Коргоо: таблицалар тест базасында гана тазаланат
   const [{ db }] = await prisma.$queryRaw`SELECT current_database() AS db`;
   if (!db.endsWith('_test')) throw new Error(`resetDb: "${db}" тест базасы эмес`);
-  await prisma.$executeRawUnsafe(`TRUNCATE audit_log, refunds, receipts, payments, order_status_history, order_items, orders,
+  await prisma.$executeRawUnsafe(`TRUNCATE telegram, table_calls, audit_log, refunds, receipts, payments, order_status_history, order_items, orders,
     shifts, menu_items, categories, tables, users, settings, order_counters RESTART IDENTITY CASCADE`);
   await seed(prisma);
   // Тесттер каалаган саатта жүрөт: иш убактысы өзүнчө тестте текшерилет
@@ -26,7 +26,7 @@ export async function resetDb({ otherShift = true } = {}) {
   await prisma.shift.create({ data: { cashier_id: u.id, opening_cash: 0 } });
 }
 
-export function makeApp(overrides = {}) {
+export function makeApp({ telegram, ...overrides } = {}) {
   const events = [];
   const bus = { emit: (e, d) => events.push([e, d]) };
   const cfg = {
@@ -35,11 +35,12 @@ export function makeApp(overrides = {}) {
     rateLimit: {
       loginPerMinute: 1000,
       ordersPer10Min: 1000,
+      callsPer10Min: 1000,
       apiPerMinute: 100000,
       ...overrides.rateLimit,
     },
   };
-  const app = createApp({ bus, config: cfg });
+  const app = createApp({ bus, config: cfg, telegram });
   return { app, events, http: request(app) };
 }
 

@@ -37,6 +37,7 @@
         </template>
       </section>
 
+      <TableCalls v-if="tableToken && order.type === 'dine_in'" :token="tableToken" class="calls-row" />
       <ul class="items">
         <li v-for="(i, k) in order.items" :key="k"><span>{{ loc(i, 'item_name') }} × {{ i.quantity }}</span><b class="num">{{ formatSom(i.line_total) }}</b></li>
       </ul>
@@ -62,8 +63,11 @@ import { formatSom } from '../utils/money.js';
 import { formatTime } from '../utils/time.js';
 import { beep } from '../utils/sound.js';
 import LangSwitch from '../components/LangSwitch.vue';
+import TableCalls from '../components/TableCalls.vue';
 import ShyrdakSteps from '../components/ShyrdakSteps.vue';
 
+// Ушул өтмөктө сканерленген стол (меню барагы сактайт)
+const tableToken = sessionStorage.getItem('cafe-table-token');
 const props = defineProps({ id: { type: String, required: true } });
 const order = ref(null);
 const notFound = ref(false);
@@ -158,6 +162,7 @@ onUnmounted(() => offs.forEach((f) => f()));
 
 .body { padding-top: 1.2rem; padding-bottom: calc(2rem + env(safe-area-inset-bottom)); }
 .pay { background: var(--card, #fff); border: 1px solid var(--line); border-radius: 16px; padding: 1rem; margin-bottom: 1rem; text-align: center; }
+.calls-row { margin-bottom: 0.6rem; }
 .pay h2 { margin: 0 0 0.6rem; font-size: 1.2rem; }
 .pay p { margin: 0.7rem 0; }
 .pay .qr { display: inline-block; line-height: 0; }

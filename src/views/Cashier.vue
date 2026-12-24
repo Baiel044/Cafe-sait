@@ -31,6 +31,19 @@
           <button class="btn" @click="modal = 'close'">{{ t('closeShift') }}</button>
         </section>
 
+        <!-- Столдордун чакыруулары -->
+        <section v-if="calls.length" class="tcalls" :aria-label="t('callsTitle')">
+          <h2>🔔 {{ t('callsTitle') }}</h2>
+          <ul>
+            <li v-for="c in calls" :key="c.id">
+              <b class="no">{{ t('tableNo') }}{{ c.table_number }}</b>
+              <span>{{ c.kind === 'bill' ? '🧾 ' + t('callBill') : '🙋 ' + t('callWaiter') }}</span>
+              <span class="small muted">{{ ago(c) }}</span>
+              <button class="btn btn-ok btn-sm" @click="finishCall(c)">✓ {{ t('callDone') }}</button>
+            </li>
+          </ul>
+        </section>
+
         <!-- 0. Сайттан «Алып кетүү»: ырасталмайынча кухняга кетпейт -->
         <section v-if="pending.length" class="confirm">
           <h2>📞 {{ t('toConfirm') }} <span class="badge b-pending">{{ pending.length }}</span></h2>
@@ -330,6 +343,31 @@ async function load() {
   loaded.value = true;
 }
 
+// ---- столдордун чакыруулары ----
+const calls = ref([]);
+const nowTs = ref(Date.now());
+const ago = (c) => {
+  const n = Math.floor((nowTs.value - c.created_at) / 60_000);
+  return n < 1 ? t('callNow') : t('callAgo', { n });
+};
+async function loadCalls() {
+  try {
+    calls.value = await api.listCalls();
+    nowTs.value = Date.now();
+  } catch (e) {
+    toastError(e);
+  }
+}
+async function finishCall(c) {
+  try {
+    await api.finishCall(c.id);
+  } catch (e) {
+    toastError(e);
+  }
+  await loadCalls();
+}
+const clock = setInterval(loadCalls, 60_000); // «мүнөт мурун» жана эскирген чакыруулар
+
 async function loadCafe() {
   try {
     setCafeName((await api.settings()).name);
@@ -465,6 +503,7 @@ async function doManual() {
 const offs = [];
 onMounted(() => {
   load();
+  loadCalls();
   loadCafe();
   soundOk.value = unlockSound();
   offs.push(
@@ -475,6 +514,12 @@ onMounted(() => {
       beep(3);
       toast(`🔔 ${t('newOrder')} №${d.order_number}`);
     }),
+    realtime.on('table:call', async (d) => {
+      await loadCalls();
+      beep(2);
+      toast(`${d.kind === 'bill' ? '🧾' : '🔔'} ${t('tableNo')}${d.table_number}: ${t(d.kind === 'bill' ? 'callBill' : 'callWaiter')}`);
+    }),
+    realtime.on('table:call_done', loadCalls),
     realtime.on('order:claim', async (d) => {
       await load();
       beep(2);
@@ -485,10 +530,13 @@ onMounted(() => {
       load();
     }),
     realtime.on('db:reset', load),
-    realtime.on('sync', load),
+    realtime.on('sync', () => (load(), loadCalls())),
   );
 });
-onUnmounted(() => offs.forEach((f) => f()));
+onUnmounted(() => {
+  clearInterval(clock);
+  offs.forEach((f) => f());
+});
 </script>
 
 <style scoped>
@@ -500,6 +548,9 @@ onUnmounted(() => offs.forEach((f) => f()));
 .stat span { font-size: 0.8rem; font-weight: 600; color: var(--muted); }
 .stat b { font-family: var(--font-display); font-weight: 600; }
 .stat b { font-size: 1.05rem; }
+.tcalls { margin-bottom: 1.2rem; }
+.tcalls ul { list-style: none; margin: 0.5rem 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 0.6rem; }
+.tcalls li { display: flex; align-items: center; gap: 0.7rem; padding: 0.5rem 0.6rem 0.5rem 0.9rem; border-radius: 12px; background: var(--warn-soft); border: 1px solid var(--warn); animation: pop-in 0.35s var(--ease-out); }
 .confirm { margin-bottom: 1.2rem; }
 .confirm h2 { display: flex; align-items: center; gap: 0.5rem; margin-bottom: 0.2rem; }
 .confirm-list { display: grid; gap: 0.75rem; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); margin-top: 0.6rem; }

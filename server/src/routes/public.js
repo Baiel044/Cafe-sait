@@ -7,12 +7,13 @@ import { send } from '../lib/serialize.js';
 import { signToken, publicUser, requireRole, optionalAuth } from '../lib/auth.js';
 import * as S from '../../../shared/schemas.js';
 import * as orders from '../services/orders.js';
+import * as calls from '../services/calls.js';
 import * as admin from '../services/admin.js';
 
 // Убакыт боюнча салыштырууда сырсөз жок колдонуучу үчүн да bcrypt иштейт (timing attack'ка каршы)
 const DUMMY_HASH = bcrypt.hashSync('dummy-password', 10);
 
-export function publicRoutes({ bus, config }) {
+export function publicRoutes({ bus, config, telegram }) {
   const r = Router();
   const loginLimiter = rateLimit({
     windowMs: 60_000,
@@ -83,6 +84,26 @@ export function publicRoutes({ bus, config }) {
     '/orders/:id/claim',
     orderLimiter,
     ah(async (req, res) => send(res, await orders.claimPayment(req.params.id, bus))),
+  );
+
+  // Столдогу кардар официантты чакырат же эсеп сурайт
+  const callLimiter = rateLimit({
+    windowMs: 10 * 60_000,
+    limit: config.rateLimit.callsPer10Min,
+    standardHeaders: 'draft-7',
+    legacyHeaders: false,
+    message: { error: 'too_many_requests' },
+  });
+  r.post(
+    '/calls',
+    callLimiter,
+    ah(async (req, res) =>
+      send(res, await calls.createCall(parse(S.callSchema, req.body), bus, telegram), 201),
+    ),
+  );
+  r.get(
+    '/calls/table/:token',
+    ah(async (req, res) => send(res, await calls.tableCalls(req.params.token))),
   );
 
   r.get(

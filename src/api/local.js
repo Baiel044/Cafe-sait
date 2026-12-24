@@ -27,6 +27,11 @@ export const api = {
   getOrderStatus: (id) => server.getOrderStatus(id),
   listOrders: withToken((t, q) => server.listOrders(t, q)),
   payOrder: withToken((t, id, body) => server.payOrder(t, id, body)),
+  createCall: (body) => server.createCall(body),
+  tableCalls: (tk) => server.tableCalls(tk),
+  listCalls: withToken((t) => server.listCalls(t)),
+  finishCall: withToken((t, id) => server.finishCall(t, id)),
+  telegram: null, // Telegram'га сервер гана жөнөтө алат
   claimPayment: (id) => server.claimPayment(id),
   cancelOrder: withToken((t, id, body) => server.cancelOrder(t, id, body)),
   refundOrder: withToken((t, id, reason) => server.refundOrder(t, id, { reason })),

@@ -106,7 +106,7 @@ img { max-width: 100%; }
 .field { display: flex; flex-direction: column; gap: 0.3rem; }
 .field > span { font-size: 0.85rem; font-weight: 600; color: var(--muted); }
 .field .err { color: var(--danger); font-size: 0.8rem; }
-input[type='text'], input[type='tel'], input[type='password'], input[type='number'], input[type='date'], input[type='search'], select, textarea {
+input[type='text'], input[type='tel'], input[type='password'], input[type='number'], input[type='time'], input[type='date'], input[type='search'], select, textarea {
   font: inherit; color: inherit; width: 100%; min-height: 42px; padding: 0.5rem 0.7rem;
   border: 1px solid var(--line); border-radius: var(--radius-sm); background: #fff;
   transition: border-color 0.18s, box-shadow 0.18s;

@@ -18,9 +18,14 @@ export const config = {
   receiptsDir: path.resolve(env.RECEIPTS_DIR || './storage/receipts'),
   enableDemo: env.ENABLE_DEMO === 'true',
   trustProxy: Number(env.TRUST_PROXY || 0),
+  telegram: {
+    token: env.TELEGRAM_BOT_TOKEN || '',
+    apiUrl: env.TELEGRAM_API_URL || 'https://api.telegram.org',
+  },
   rateLimit: {
     loginPerMinute: Number(env.RATE_LOGIN_PER_MIN || 10),
     ordersPer10Min: Number(env.RATE_ORDERS_PER_10MIN || 20),
+    callsPer10Min: Number(env.RATE_CALLS_PER_10MIN || 60),
     apiPerMinute: Number(env.RATE_API_PER_MIN || 600),
   },
 };

@@ -63,6 +63,15 @@ export const cashierOrderSchema = z
     path: ['table_number'],
   });
 
+export const callSchema = z.object({
+  table_token: z.string().min(1).max(64),
+  kind: z.enum(['waiter', 'bill']),
+});
+export const telegramTargetSchema = z.object({ target: z.enum(['owner', 'staff']) });
+export const telegramSchema = z.object({
+  report_at: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
+});
+
 export const paySchema = z.object({
   method: z.enum(['cash', 'card', 'qr']),
   received_amount: z.number().nonnegative().max(10_000_000).optional(),

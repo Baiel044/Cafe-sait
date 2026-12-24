@@ -3,6 +3,7 @@
 //   order:claim  → касса, ээси (кардар «Төлөдүм» басты)
 //   order:paid   → касса, ээси
 //   order:status → касса, кухня жана ошол заказдын кардары (order:<id> бөлмөсү)
+//   table:call   → касса, ээси; table:call_done → баарына (ичинде id гана)
 //   menu:updated → баарына (кардар сайты менюну кайра жүктөйт)
 import { Server } from 'socket.io';
 import { userFromToken } from './lib/auth.js';
@@ -50,6 +51,7 @@ export function createRealtime(httpServer, { corsOrigin }) {
           break;
         case 'order:paid':
         case 'order:claim':
+        case 'table:call':
           io.to(['cashier', 'owner']).emit(event, data);
           break;
         case 'order:status':

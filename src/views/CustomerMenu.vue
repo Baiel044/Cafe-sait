@@ -16,6 +16,8 @@
       <span>{{ t('orderNo') }}{{ lastOrder.number }}</span><span class="small">{{ t('statusTitle') }}</span>
     </router-link>
 
+    <div v-if="tableToken && loaded && cafe.shift_open" class="container table-calls"><TableCalls :token="tableToken" /></div>
+
     <div ref="bar" class="sticky">
       <div class="container sticky-in">
         <Transition name="swap" mode="out-in" @enter="movePill">
@@ -222,6 +224,7 @@ import { AUTHOR } from '../data/author.js';
 import { customerOrderSchema } from '../../shared/schemas.js';
 import LangSwitch from '../components/LangSwitch.vue';
 import DishSheet from '../components/DishSheet.vue';
+import TableCalls from '../components/TableCalls.vue';
 import FeltBand from '../components/FeltBand.vue';
 import { portionsOf, portionLabel, withPortion } from '../../shared/portions.js';
 import { parseHours, minutesSinceOpen } from '../../shared/hours.js';
@@ -551,6 +554,7 @@ svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; 
 .head :deep(.lang button) { color: #c9cce0; }
 .head :deep(.lang button.on) { color: var(--ink); background: #fff; }
 
+.table-calls { padding-top: 0.8rem; padding-bottom: 0.3rem; }
 .closed { background: var(--saffron); color: var(--ink); text-align: center; padding: 0.7rem; font-weight: 700; }
 .active-order { display: flex; justify-content: center; align-items: baseline; gap: 0.7rem; background: var(--saffron-soft); color: var(--ink); padding: 0.7rem; font-weight: 800; text-decoration: none; }
 

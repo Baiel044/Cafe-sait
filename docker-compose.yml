@@ -27,6 +27,7 @@ services:
       CORS_ORIGIN: ${PUBLIC_URL:-http://localhost}
       TRUST_PROXY: 1
       ENABLE_DEMO: 'false'
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
       # Биринчи иштетүүдө гана колдонулат, кийин админ панелден өзгөрөт
       CAFE_NAME: ${CAFE_NAME:-}
       CAFE_ADDRESS: ${CAFE_ADDRESS:-}
