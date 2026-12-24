@@ -25,7 +25,9 @@ services:
       DATABASE_URL: postgresql://cafe:${POSTGRES_PASSWORD}@db:5432/cafe?schema=public
       JWT_SECRET: ${JWT_SECRET:?JWT_SECRET керек}
       CORS_ORIGIN: ${PUBLIC_URL:-http://localhost}
-      TRUST_PROXY: 1
+      # Кардар менен сервердин ортосундагы прокси: nginx — 1, Caddy (HTTPS) менен — 2.
+      # Туура эмес болсо, бардык кардар бир IP болуп көрүнүп, заказдын чеги баарына бирөө болуп калат
+      TRUST_PROXY: ${TRUST_PROXY:-1}
       ENABLE_DEMO: 'false'
       TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
       # Биринчи иштетүүдө гана колдонулат, кийин админ панелден өзгөрөт

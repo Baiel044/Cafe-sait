@@ -24,7 +24,8 @@ export const config = {
   },
   rateLimit: {
     loginPerMinute: Number(env.RATE_LOGIN_PER_MIN || 10),
-    ordersPer10Min: Number(env.RATE_ORDERS_PER_10MIN || 20),
+    // Кафенин Wi-Fi'ында бардык кардар бир IP'ден чыгат
+    ordersPer10Min: Number(env.RATE_ORDERS_PER_10MIN || 120),
     callsPer10Min: Number(env.RATE_CALLS_PER_10MIN || 60),
     apiPerMinute: Number(env.RATE_API_PER_MIN || 600),
   },
