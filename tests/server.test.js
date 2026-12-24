@@ -3,6 +3,7 @@ import { LocalServer } from '../src/api/local/server.js';
 import { createDbStore, memoryStorage } from '../src/api/local/storage.js';
 import { periodRange, dayKey } from '../src/utils/time.js';
 import { isOpenAt, parseHours } from '../shared/hours.js';
+import { portionWeight } from '../shared/portions.js';
 import { matcher } from '../src/utils/search.js';
 import menu from '../src/data/menu.json';
 import { mul, sum, formatSom } from '../src/utils/money.js';
@@ -366,5 +367,31 @@ describe('издөө', () => {
     expect(find('ЧЕРНЫЙ чай')).toEqual(['Кара чай (чайнек)']);
     expect(find('  ')).toHaveLength(menu.items.length);
     expect(find('пицца')).toEqual([]);
+  });
+});
+
+describe('порциялар', () => {
+  it('0,5 жана 0,7 өз баасы менен, бир тамактын порциялары өзүнчө сап', async () => {
+    const line = (portion, id = 1) => ({ menu_item_id: id, portion, quantity: 1 });
+    const o = await srv.createOrder(order({ items: [line(0.5), line(0.7), line(0.5)] }));
+    expect(o.items.map((i) => [i.item_name, i.quantity, i.line_total])).toEqual([['Лагман (0,5)', 2, 280], ['Лагман (0,7)', 1, 200]]);
+    await expect(srv.createOrder(order({ items: [line(0.5, 10)] }))).rejects.toMatchObject({ code: 'portion_unavailable' });
+    const it = (await srv.getMenu()).items[0];
+    await srv.saveMenuItem(tok.admin, 1, { ...it, price_05: null });
+    await expect(srv.createOrder(order({ items: [line(0.5)] }))).rejects.toMatchObject({ code: 'portion_unavailable' });
+  });
+  it('v4 → v5: үлгү баалар, админ баасын өзгөрткөн тамакка коюлбайт', async () => {
+    const { createInitialDb, migrateDb } = await import('../src/api/local/seed.js');
+    const db = await createInitialDb(now);
+    db.version = 4;
+    for (const i of db.menu_items) delete i.price_05, delete i.price_07;
+    db.menu_items[1].price = 500;
+    migrateDb(db);
+    expect(db.menu_items[0]).toMatchObject({ price_05: 140, price_07: 200 });
+    expect(db.menu_items[1]).toMatchObject({ price_05: null, price_07: null });
+  });
+  it('салмагы порцияга жараша', () => {
+    expect(portionWeight('400 г', 0.5)).toBe('200 г');
+    expect(portionWeight('5 даана', 0.5)).toBe('');
   });
 });

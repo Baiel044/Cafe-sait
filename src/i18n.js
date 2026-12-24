@@ -64,6 +64,7 @@ const ky = {
   cartHint: 'Менюдан тамак тандаңыз, ал ушул жерге түшөт.', errName: 'Атыңызды жазыңыз, кеминде 2 тамга', errPhone: 'Номерди толук жазыңыз, мисалы 0555\u00a0123\u00a0456', errTable: 'Столдун QR-кодун сканерлеңиз',
   now_accepted: 'Заказыңыз кабыл алынды', now_cooking: 'Тамагыңыз даярдалып жатат', now_ready: 'Тамагыңыз даяр', now_served: 'Тамагыңыз берилди', now_paid: 'Төлөндү, рахмат', now_cancelled: 'Заказ жокко чыгарылды', now_refunded: 'Акчаңыз кайтарылды',
   next_accepted: 'Кийинкиси: даярдалат. Барак өзү жаңырат.', next_cooking: 'Кийинкиси: даяр болот. Барак өзү жаңырат.', next_ready: 'Кассадан алыңыз.', next_cancelled: 'Суроо болсо, кассирге кайрылыңыз.', orderMore: 'Дагы заказ берүү', orderNotFound: 'Мындай заказ табылган жок. Шилтемени текшериңиз же менюга кайтыңыз.', orderSteps: 'Заказдын кадамдары',
+  portion: 'Порция', portionFull: 'Толук', portionPrice: '{p} порциянын баасы', portionHint: 'Бош калтырсаңыз, бул порция кардарга сунушталбайт.', choosePortion: 'Порция тандоо',
   st_pending: 'Ырастоо күтүүдө', now_pending: 'Заказыңыз кассада', next_pending: 'Кассир чалып ырастайт, андан кийин даярдай баштайбыз.',
   toConfirm: 'Ырастоо керек', confirmOrder: 'Ырастоо', reject: 'Четке кагуу', confirmHint: 'Кардарга чалып тактаңыз. Ырасталганда заказ кухняга кетет.',
   closedOrders: 'Азыр жабыкпыз, заказ {from} – {to} аралыгында алынат', noShift: 'Касса азыр ачык эмес, ошондуктан заказ алынбайт. Кассирге кайрылыңыз.', noShiftDemo: 'Касса ачык эмес. Демо: «Кызматкерлер үчүн» бөлүмүнөн кассир болуп кирип, сменаны ачыңыз.',
@@ -132,6 +133,7 @@ const ru = {
   cartHint: 'Выберите блюдо в меню, оно появится здесь.', errName: 'Напишите имя, хотя бы 2 буквы', errPhone: 'Напишите номер полностью, например 0555\u00a0123\u00a0456', errTable: 'Отсканируйте QR-код на столе',
   now_accepted: 'Заказ принят', now_cooking: 'Ваше блюдо готовится', now_ready: 'Ваш заказ готов', now_served: 'Заказ выдан', now_paid: 'Оплачено, спасибо', now_cancelled: 'Заказ отменён', now_refunded: 'Деньги возвращены',
   next_accepted: 'Дальше: готовим. Страница обновится сама.', next_cooking: 'Дальше: готово. Страница обновится сама.', next_ready: 'Заберите на кассе.', next_cancelled: 'Если есть вопросы, обратитесь к кассиру.', orderMore: 'Заказать ещё', orderNotFound: 'Такого заказа нет. Проверьте ссылку или вернитесь в меню.', orderSteps: 'Этапы заказа',
+  portion: 'Порция', portionFull: 'Полная', portionPrice: 'Цена порции {p}', portionHint: 'Оставьте пустым, и эта порция не будет предлагаться.', choosePortion: 'Выбрать порцию',
   st_pending: 'Ждёт подтверждения', now_pending: 'Заказ у кассира', next_pending: 'Кассир позвонит и подтвердит, после этого начнём готовить.',
   toConfirm: 'Нужно подтвердить', confirmOrder: 'Подтвердить', reject: 'Отклонить', confirmHint: 'Позвоните гостю и уточните. После подтверждения заказ уйдёт на кухню.',
   closedOrders: 'Сейчас закрыто, заказы принимаем с {from} до {to}', noShift: 'Касса сейчас не работает, поэтому заказ оформить нельзя. Обратитесь к кассиру.', noShiftDemo: 'Касса не открыта. Демо: войдите кассиром через «Для сотрудников» и откройте смену.',
@@ -155,6 +157,7 @@ const errors = {
     too_many_requests: 'Өтө көп аракет, бир аздан кийин кайталаңыз', category_not_empty: 'Категорияда позициялар бар',
     login_taken: 'Бул логин бош эмес', cannot_block_self: 'Өзүңүздү бөгөттөй албайсыз', storage_full: 'Браузердин эстутуму толду',
     order_not_found: 'Заказ табылган жок', cafe_closed: 'Кафе азыр жабык, заказ алынбайт', no_open_shift: 'Касса азыр ачык эмес, кассирге кайрылыңыз',
+    portion_unavailable: 'Бул порция азыр жок',
     admin_pin_required: 'Админдин PIN’и керек', invalid_pin: 'PIN туура эмес', pin_role: 'PIN админге же ээсине гана коюлат',
   },
   ru: {
@@ -168,6 +171,7 @@ const errors = {
     too_many_requests: 'Слишком много попыток, повторите позже', category_not_empty: 'В категории есть позиции',
     login_taken: 'Логин занят', cannot_block_self: 'Нельзя заблокировать себя', storage_full: 'Память браузера заполнена',
     order_not_found: 'Заказ не найден', cafe_closed: 'Кафе сейчас закрыто, заказы не принимаются', no_open_shift: 'Касса сейчас не работает, обратитесь к кассиру',
+    portion_unavailable: 'Такой порции сейчас нет',
     admin_pin_required: 'Нужен PIN админа', invalid_pin: 'Неверный PIN', pin_role: 'PIN задаётся только админу или владельцу',
   },
 };
@@ -185,7 +189,7 @@ export const loc = (item, key = 'name') => (locale.value === 'ru' && item?.[key 
 export function errText(e) {
   const code = e?.code || e?.message;
   const msg = errors[locale.value]?.[code] || code || 'error';
-  if (code === 'item_unavailable' && e?.details?.name) return `${msg}: ${e.details.name}`;
+  if (['item_unavailable', 'portion_unavailable'].includes(code) && e?.details?.name) return `${msg}: ${e.details.name}`;
   return msg;
 }
 

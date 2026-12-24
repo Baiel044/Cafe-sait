@@ -75,7 +75,7 @@ export async function topItems(from, to, limit = 10) {
     await prisma.$queryRaw`SELECT i.menu_item_id, MAX(i.item_name) AS name, SUM(i.quantity)::int AS quantity, SUM(i.line_total) AS total
     FROM order_items i JOIN payments p ON p.order_id = i.order_id JOIN orders o ON o.id = i.order_id
     WHERE p.paid_at BETWEEN ${new Date(from)} AND ${new Date(to)} AND o.status NOT IN ('cancelled', 'refunded')
-    GROUP BY i.menu_item_id ORDER BY quantity DESC, total DESC LIMIT ${limit}`;
+    GROUP BY i.menu_item_id, i.portion ORDER BY quantity DESC, total DESC LIMIT ${limit}`;
   return rows.map((r) => ({
     menu_item_id: r.menu_item_id,
     name: r.name,

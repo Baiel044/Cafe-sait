@@ -11,7 +11,12 @@
       <div class="info">
         <h2>{{ loc(item) }}</h2>
         <p v-if="item.description" class="desc">{{ loc(item, 'description') }}</p>
-        <p class="cost"><span class="price num">{{ formatSom(item.price) }}</span><span v-if="item.weight" class="muted">{{ loc(item, 'weight') }}</span></p>
+        <p class="cost"><span class="price num">{{ formatSom(price) }}</span><span v-if="weight" class="muted">{{ weight }}</span></p>
+        <div v-if="portions.length > 1" class="portions" role="group" :aria-label="t('portion')">
+          <button v-for="p in portions" :key="p.portion" type="button" :class="{ on: portion === p.portion }" :aria-pressed="portion === p.portion" @click="portion = p.portion">
+            <b>{{ p.portion === 1 ? t('portionFull') : portionLabel(p.portion) }}</b><span class="num">{{ formatSom(p.price) }}</span>
+          </button>
+        </div>
       </div>
       <div class="act">
         <template v-if="canOrder">
@@ -20,7 +25,7 @@
             <b :key="n" class="num tick" aria-live="polite">{{ n }}</b>
             <button type="button" aria-label="+" :disabled="n >= 20" @click="n++">+</button>
           </div>
-          <button type="button" class="btn btn-primary add" @click="$emit('add', n)"><span>{{ t('add') }}</span><span class="price num">{{ formatSom(mul(item.price, n)) }}</span></button>
+          <button type="button" class="btn btn-primary add" @click="$emit('add', n, portion)"><span>{{ t('add') }}</span><span class="price num">{{ formatSom(mul(price, n)) }}</span></button>
         </template>
         <p v-else class="off">{{ item.is_available ? blockedText || t('notAccepting') : t('unavailableNow') }}</p>
       </div>
@@ -29,11 +34,12 @@
 </template>
 
 <script setup>
-import { ref, onMounted, onUnmounted } from 'vue';
+import { ref, computed, onMounted, onUnmounted } from 'vue';
 import { t, loc } from '../i18n.js';
 import { formatSom, mul } from '../utils/money.js';
+import { portionsOf, portionPrice, portionLabel, portionWeight } from '../../shared/portions.js';
 
-defineProps({
+const props = defineProps({
   item: { type: Object, required: true },
   tone: { type: String, default: '' },
   blockedText: { type: String, default: '' }, // эмне үчүн заказ алынбай жатат
@@ -43,6 +49,10 @@ defineProps({
 defineEmits(['close', 'add']);
 
 const n = ref(1);
+const portion = ref(1);
+const portions = computed(() => portionsOf(props.item));
+const price = computed(() => portionPrice(props.item, portion.value));
+const weight = computed(() => portionWeight(loc(props.item, 'weight'), portion.value));
 const closeBtn = ref(null);
 const back = document.activeElement;
 onMounted(() => closeBtn.value.focus({ preventScroll: true }));
@@ -64,6 +74,11 @@ onUnmounted(() => back?.focus?.({ preventScroll: true }));
 .cost { display: flex; align-items: baseline; gap: 0.7rem; margin: 1rem 0 0; }
 .price { font-family: var(--font-display); font-weight: 700; }
 .cost .price { font-size: 1.45rem; }
+.portions { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 0.5rem; margin-top: 1rem; }
+.portions button { display: grid; gap: 0.1rem; min-height: 56px; padding: 0.45rem; border: 1.5px solid var(--line); border-radius: 12px; background: #fff; color: var(--ink); font: inherit; cursor: pointer; }
+.portions button span { color: var(--muted); font-size: 0.9rem; }
+.portions button.on { border-color: var(--night); background: var(--night); color: #fff; }
+.portions button.on span { color: #c9cce0; }
 .act { position: sticky; bottom: 0; display: flex; gap: 0.7rem; padding: 0.8rem 1.2rem 1.2rem; background: #fff; }
 .qty { display: flex; align-items: center; justify-content: space-between; flex: none; width: 128px; height: 54px; border-radius: 12px; background: var(--night); color: #fff; font-size: 1.1rem; }
 .qty button { width: 44px; height: 54px; border: 0; background: none; color: inherit; font: inherit; font-size: 1.3rem; cursor: pointer; }

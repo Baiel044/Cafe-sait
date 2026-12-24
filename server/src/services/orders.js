@@ -5,6 +5,7 @@ import { audit } from '../lib/audit.js';
 import { dec } from '../lib/serialize.js';
 import { mul, sum, sub } from '../../../shared/money.js';
 import { dayKey } from '../../../shared/time.js';
+import { portionPrice, withPortion } from '../../../shared/portions.js';
 import { isOpenAt } from '../../../shared/hours.js';
 import { getSettings } from './settings.js';
 import { ORDER_INCLUDE, statusView, kitchenView, fullView } from './views.js';
@@ -69,22 +70,34 @@ export async function createOrder(data, staff, bus) {
     }
 
     const qty = new Map();
-    for (const it of data.items)
-      qty.set(it.menu_item_id, (qty.get(it.menu_item_id) || 0) + it.quantity);
-    const menu = await tx.menuItem.findMany({ where: { id: { in: [...qty.keys()] } } });
+    // Бир тамактын ар башка порциясы — өзүнчө сап
+    for (const it of data.items) {
+      const key = `${it.menu_item_id}:${it.portion}`;
+      const line = qty.get(key) || {
+        menuItemId: it.menu_item_id,
+        portion: it.portion,
+        quantity: 0,
+      };
+      line.quantity += it.quantity;
+      qty.set(key, line);
+    }
+    const ids = [...new Set(data.items.map((i) => i.menu_item_id))];
+    const menu = await tx.menuItem.findMany({ where: { id: { in: ids } } });
     const byId = new Map(menu.map((m) => [m.id, m]));
     const items = [];
-    for (const [menuItemId, quantity] of qty) {
+    for (const { menuItemId, portion, quantity } of qty.values()) {
       const mi = byId.get(menuItemId);
       if (!mi || mi.is_archived)
         throw new ApiError(400, 'item_not_found', { menu_item_id: menuItemId });
       if (!mi.is_available) throw new ApiError(409, 'item_unavailable', { name: mi.name });
-      const price = num(mi.price);
+      const price = portionPrice(mi, portion);
+      if (price === null) throw new ApiError(409, 'portion_unavailable', { name: mi.name });
       items.push({
         menu_item_id: mi.id,
         category_id: mi.category_id,
-        item_name: mi.name,
-        item_name_ru: mi.name_ru,
+        item_name: withPortion(mi.name, portion),
+        item_name_ru: withPortion(mi.name_ru, portion),
+        portion: portion.toFixed(1),
         unit_price: dec(price),
         quantity,
         line_total: dec(mul(price, quantity)),

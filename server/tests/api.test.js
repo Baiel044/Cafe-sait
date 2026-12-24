@@ -433,6 +433,47 @@ describe('заказ кабыл алуунун эрежелери', () => {
     expect(JSON.stringify(await data())).not.toMatch(/pin_hash/);
   });
 
+  test('0,5 жана 0,7 порция: баасы, кухня, отчет, админ өчүрсө алынбайт', async () => {
+    const line = (portion, quantity = 1) => ({ menu_item_id: 1, portion, quantity });
+    const res = await create(orderBody({ items: [line(0.5), line(0.7), line(1), line(0.5)] }));
+    expect(res.body.items.map((i) => [i.item_name, i.quantity, i.line_total])).toEqual([
+      ['Лагман (0,5)', 2, 280],
+      ['Лагман (0,7)', 1, 200],
+      ['Лагман', 1, 280],
+    ]);
+    expect(res.body.total_amount).toBe(760);
+    const kitchen = (await http.get(API + '/orders').set(auth(tok.cook))).body[0];
+    expect(kitchen.items[0].item_name).toBe('Лагман (0,5)');
+    await openShift();
+    await pay(res.body.id, { method: 'card' }).expect(200);
+    const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Bishkek' }).format(new Date());
+    const rep = await http
+      .get(`${API}/reports/range?from=${today}&to=${today}`)
+      .set(auth(tok.owner));
+    expect(rep.body.top_items[0]).toMatchObject({ name: 'Лагман (0,5)', quantity: 2, total: 280 });
+
+    expect((await create(orderBody({ items: [line(0.3)] }))).status).toBe(400);
+    // чайда порция жок
+    const tea = await create(orderBody({ items: [{ ...line(0.5), menu_item_id: 10 }] }));
+    expect(tea.body.error).toBe('portion_unavailable');
+    const item = (await http.get(API + '/menu')).body.items.find((i) => i.id === 1);
+    expect(item).toMatchObject({ price_05: 140, price_07: 200 });
+    const save = (patch) =>
+      http
+        .put(API + '/admin/menu-items/1')
+        .set(auth(tok.admin))
+        .send({ ...item, ...patch });
+    await save({ price_05: null, price_07: 210 }).expect(200);
+    expect((await create(orderBody({ items: [line(0.5)] }))).body.error).toBe(
+      'portion_unavailable',
+    );
+    expect((await create(orderBody({ items: [line(0.7)] }))).body.total_amount).toBe(210);
+    const log = (await http.get(API + '/admin/audit').set(auth(tok.admin))).body;
+    expect(log.filter((l) => l.action === 'price_change').map((l) => l.entity_id)).toEqual(
+      expect.arrayContaining(['Лагман (0,5)', 'Лагман (0,7)']),
+    );
+  });
+
   test('менюнун орусчасы заказга көчүрүлөт', async () => {
     const o = (await create()).body;
     expect(o.items[1]).toMatchObject({

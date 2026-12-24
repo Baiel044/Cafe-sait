@@ -37,7 +37,7 @@
           <div class="body">
             <b>{{ it.name }}</b> <span v-if="!it.name_ru" class="badge b-cancelled">RU: {{ t('ruMissing') }}</span><span v-else class="small muted">{{ it.name_ru }}</span>
             <div class="small muted">{{ it.weight }} · {{ it.description }}</div>
-            <div class="num price">{{ formatSom(it.price) }}</div>
+            <div class="num price">{{ formatSom(it.price) }}<span v-for="p in portionsOf(it).slice(1)" :key="p.portion" class="small muted"> · {{ portionLabel(p.portion) }}: {{ formatSom(p.price) }}</span></div>
           </div>
           <div class="ctl">
             <label class="switch" :title="t('available')">
@@ -84,6 +84,13 @@
           <label class="field"><span>{{ t('weight') }}</span><input v-model="itemForm.weight" type="text" maxlength="30" /></label>
           <label class="field"><span>{{ t('weightRu') }}</span><input v-model="itemForm.weight_ru" type="text" maxlength="30" :placeholder="itemForm.weight" /></label>
         </div>
+        <div class="field">
+          <div class="grid grid-2">
+            <label class="field"><span>{{ t('portionPrice', { p: '0,7' }) }}</span><input v-model.number="itemForm.price_07" type="number" min="0.01" step="0.01" :placeholder="itemForm.price ? suggestPrice(itemForm.price, 0.7) : ''" /></label>
+            <label class="field"><span>{{ t('portionPrice', { p: '0,5' }) }}</span><input v-model.number="itemForm.price_05" type="number" min="0.01" step="0.01" :placeholder="itemForm.price ? suggestPrice(itemForm.price, 0.5) : ''" /></label>
+          </div>
+          <small class="muted">{{ t('portionHint') }}</small>
+        </div>
         <label class="field"><span>{{ t('description') }}</span><textarea v-model="itemForm.description" maxlength="300"></textarea></label>
         <label class="field"><span>{{ t('descriptionRu') }}</span><textarea v-model="itemForm.description_ru" maxlength="300"></textarea></label>
         <div class="field">
@@ -106,6 +113,7 @@
 import { ref, computed, onMounted } from 'vue';
 import { api } from '../../api/index.js';
 import { t, catName } from '../../i18n.js';
+import { portionsOf, portionLabel, suggestPrice } from '../../../shared/portions.js';
 import { formatSom } from '../../utils/money.js';
 import { toast, toastError } from '../../utils/toast.js';
 
@@ -185,7 +193,7 @@ async function delCat() {
 function editItem(it) {
   itemForm.value = it
     ? { ...it }
-    : { id: null, category_id: sel.value, name: '', name_ru: '', description: '', description_ru: '', price: null, weight: '', weight_ru: '', image_url: null, emoji: '🍽️', is_available: true };
+    : { id: null, category_id: sel.value, name: '', name_ru: '', description: '', description_ru: '', price: null, price_07: null, price_05: null, weight: '', weight_ru: '', image_url: null, emoji: '🍽️', is_available: true };
 }
 async function onImage(e) {
   const f = e.target.files?.[0];
@@ -213,6 +221,8 @@ async function saveItem() {
       description: f.description,
       description_ru: f.description_ru,
       price: Number(f.price),
+      price_07: Number(f.price_07) || null, // бош талаа — порция жок
+      price_05: Number(f.price_05) || null,
       weight: f.weight,
       weight_ru: f.weight_ru,
       image_url: f.image_url,
