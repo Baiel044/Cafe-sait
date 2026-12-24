@@ -93,18 +93,23 @@ describe('заказдын жолу', () => {
     expect(events.map((e) => e[0])).toEqual(['order:new', 'order:new']);
   });
 
-  test('текшерүү: аты/телефон милдеттүү, стол бар болушу керек, QR-токен', async () => {
-    expect((await create(orderBody({ customer_name: '' }))).status).toBe(400);
-    expect((await create(orderBody({ customer_phone: 'abc' }))).status).toBe(400);
-    expect((await create(orderBody({ type: 'dine_in' }))).status).toBe(400);
-    expect((await create(orderBody({ type: 'dine_in', table_number: 99 }))).body.error).toBe(
-      'table_not_found',
-    );
+  test('«Алып кетүүгө» аты/телефон милдеттүү; «Кафеде» — столдун QR-токени менен гана', async () => {
+    const away = (extra) => create(orderBody({ type: 'takeaway', ...extra }));
+    expect((await away({ customer_name: '' })).status).toBe(400);
+    expect((await away({ customer_phone: '' })).status).toBe(400);
+    expect((await away({ customer_phone: 'abc' })).status).toBe(400);
+    // номерин үйдөн жазып заказ берүүгө болбойт
+    expect((await create(orderBody({ table_token: null, table_number: 3 }))).status).toBe(400);
+    expect((await create(orderBody({ table_token: 'жалган' }))).body.error).toBe('table_not_found');
+    // QR менен отурган кардардан аты да, телефону да талап кылынбайт
+    const anon = await create(orderBody({ customer_name: '', customer_phone: '' }));
+    expect(anon.status).toBe(201);
+    expect(anon.body).toMatchObject({ table_number: 1, status: 'accepted' });
     expect((await create(orderBody({ items: [] }))).status).toBe(400);
     const t = await prisma.cafeTable.findFirst({ where: { number: 7 } });
     const tbl = await http.get(`${API}/tables/by-token/${t.qr_token}`);
     expect(tbl.body.number).toBe(7);
-    const res = await create(orderBody({ type: 'dine_in', table_token: t.qr_token }));
+    const res = await create(orderBody({ table_token: t.qr_token, table_number: 2 }));
     expect(res.body.table_number).toBe(7);
   });
 
@@ -118,14 +123,11 @@ describe('заказдын жолу', () => {
     );
     expect((await pay(o.id, { method: 'card' })).body.error).toBe('shift_not_open');
     await openShift(500).expect(201);
-    // берилгенге чейин төлөнбөйт
-    expect((await pay(o.id, { method: 'card' })).body.error).toBe('order_not_payable');
 
     expect((await setSt(o.id, 'cashier', 'cooking')).body.error).toBe('invalid_status_transition');
     await setSt(o.id, 'cook', 'cooking').expect(200);
     await setSt(o.id, 'cook', 'ready').expect(200);
     expect((await setSt(o.id, 'cook', 'served')).status).toBe(409);
-    expect((await pay(o.id, { method: 'card' })).body.error).toBe('order_not_payable');
     await setSt(o.id, 'cashier', 'served').expect(200);
 
     expect((await pay(o.id, { method: 'cash', received_amount: 100 })).body.error).toBe(
@@ -268,12 +270,177 @@ describe('заказдын жолу', () => {
       (await create(orderBody({ items: [{ menu_item_id: 2, quantity: 1 }] }))).body.error,
     ).toBe('not_accepting_orders');
     // кассир кафеде заказды баары бир түзө алат
+    await openShift();
     const r = await http
       .post(API + '/orders')
       .set(auth(tok.cashier))
       .send({ type: 'takeaway', items: [{ menu_item_id: 2, quantity: 1 }] });
     expect(r.status).toBe(201);
     expect(events.some((e) => e[0] === 'menu:updated')).toBe(true);
+  });
+});
+
+describe('заказ кабыл алуунун эрежелери', () => {
+  const cancel = (id, body, role = 'cashier') =>
+    http.post(`${API}/orders/${id}/cancel`).set(auth(tok[role])).send(body);
+  const away = (extra) => create(orderBody({ type: 'takeaway', table_token: null, ...extra }));
+  const inKitchen = async () =>
+    (await http.get(API + '/orders').set(auth(tok.cook))).body.map((o) => o.id);
+
+  test('иш убактысынан тышкары заказ алынбайт', async () => {
+    // азыркы сааттан 2 саат кийин башталып, 1 саатка созулган убакыт
+    const hh = (h) => String((new Date().getUTCHours() + 6 + h) % 24).padStart(2, '0');
+    const setHours = (hours) => prisma.settings.update({ where: { id: 1 }, data: { hours } });
+    await setHours(`${hh(2)}:00 – ${hh(3)}:00`);
+    expect((await create()).body.error).toBe('cafe_closed');
+    await setHours(`${hh(23)}:00 – ${hh(2)}:00`);
+    expect((await create()).status).toBe(201);
+  });
+
+  test('ачык смена жок болсо, заказ алынбайт', async () => {
+    await prisma.shift.updateMany({ data: { closed_at: new Date() } });
+    expect((await http.get(API + '/menu')).body.cafe.shift_open).toBe(false);
+    expect((await create()).body.error).toBe('no_open_shift');
+    const manual = () =>
+      http
+        .post(API + '/orders')
+        .set(auth(tok.cashier))
+        .send({ type: 'takeaway', items: [{ menu_item_id: 2, quantity: 1 }] });
+    expect((await manual()).body.error).toBe('shift_not_open');
+    await openShift();
+    expect((await http.get(API + '/menu')).body.cafe.shift_open).toBe(true);
+    expect((await create()).status).toBe(201);
+    // кассадан түзүлгөн «Алып кетүү» ырастоону күтпөйт
+    expect((await manual()).body.status).toBe('accepted');
+  });
+
+  test('«Алып кетүүнү» кассир ырастамайынча кухня көрбөйт', async () => {
+    const o = (await away()).body;
+    expect(o.status).toBe('pending');
+    expect(await inKitchen()).toEqual([]);
+    expect((await setSt(o.id, 'cook', 'cooking')).status).toBe(409);
+    expect((await setSt(o.id, 'cook', 'accepted')).status).toBe(409);
+    await setSt(o.id, 'cashier', 'accepted').expect(200);
+    expect(await inKitchen()).toEqual([o.id]);
+    // ырасталбаганын кассир PIN'сиз эле четке кагат
+    const fake = (await away()).body;
+    await cancel(fake.id, { reason: 'Телефон жооп бербейт' }).expect(200);
+  });
+
+  test('алдын ала төлөм: кухнядагы жолу улантылат, берилгенде жабылат', async () => {
+    await openShift();
+    const o = (await create()).body;
+    await setSt(o.id, 'cook', 'cooking').expect(200);
+    const paid = await pay(o.id, { method: 'qr' });
+    expect(paid.body.order).toMatchObject({ status: 'cooking', payment_method: 'qr' });
+    expect(paid.body.receipt.receipt_number).toBe('000001');
+    expect((await pay(o.id, { method: 'qr' })).body.error).toBe('order_not_payable');
+    // төлөнгөнүн жокко чыгарууга болбойт
+    expect((await cancel(o.id, { reason: 'Ката заказ' })).body.error).toBe(
+      'only_unpaid_can_be_cancelled',
+    );
+    expect(await inKitchen()).toEqual([o.id]);
+    await setSt(o.id, 'cook', 'ready').expect(200);
+    const served = await setSt(o.id, 'cashier', 'served');
+    expect(served.body.status).toBe('paid');
+    expect(served.body.status_history.map((h) => h.status).slice(-2)).toEqual(['served', 'paid']);
+    // оборотко бир гана жолу кирет
+    const s = (await http.get(API + '/reports/summary?period=day').set(auth(tok.owner))).body;
+    expect(s.current).toMatchObject({ turnover: 660, orders: 1 });
+  });
+
+  test('ырасталбаган заказ төлөнсө, кошо ырасталат; бериле элек төлөнгөн заказ кайтарылат', async () => {
+    await openShift();
+    const o = (await away()).body;
+    expect((await pay(o.id, { method: 'qr' })).body.order.status).toBe('accepted');
+    expect(await inKitchen()).toEqual([o.id]);
+    const refund = await http
+      .post(`${API}/orders/${o.id}/refund`)
+      .set(auth(tok.admin))
+      .send({ reason: 'Кардар баш тартты' });
+    expect(refund.body.status).toBe('refunded');
+    expect((await setSt(o.id, 'cook', 'cooking')).status).toBe(409);
+  });
+
+  test('кардар «Төлөдүм» басат: кассага билдирүү бир жолу барат, заказ төлөнгөн болуп калбайт', async () => {
+    const o = (await create()).body;
+    const claim = () => http.post(`${API}/orders/${o.id}/claim`);
+    const res = await claim();
+    expect(res.status).toBe(200);
+    expect(res.body.payment_claimed_at).toBeGreaterThan(0);
+    expect(res.body).toMatchObject({ status: 'accepted', paid_at: null, payment_method: 'qr' });
+    await claim().expect(200);
+    expect(events.filter((e) => e[0] === 'order:claim')).toHaveLength(1);
+    await openShift();
+    await pay(o.id, { method: 'qr' }).expect(200);
+    expect((await claim()).body.error).toBe('order_not_payable');
+    expect((await http.post(`${API}/orders/not-a-uuid/claim`)).status).toBe(404);
+  });
+
+  test('даяр/берилген заказды кассир админдин PIN’и менен гана жокко чыгарат', async () => {
+    await openShift();
+    const o = (await create()).body;
+    await serve(o.id);
+    const reason = 'Кардар кетип калды';
+    expect((await cancel(o.id, { reason })).body.error).toBe('admin_pin_required');
+    expect((await cancel(o.id, { reason, pin: '0000' })).body.error).toBe('invalid_pin');
+    const ok = await cancel(o.id, { reason, pin: '1234' });
+    expect(ok.body.status).toBe('cancelled');
+    const log = (await http.get(API + '/admin/audit').set(auth(tok.admin))).body;
+    expect(log.find((l) => l.action === 'order_cancel').new_value).toMatchObject({
+      status: 'served',
+      approved_by: 'Админ',
+    });
+    expect(log.some((l) => l.action === 'pin_failed')).toBe(true);
+
+    const o2 = (await create()).body;
+    await setSt(o2.id, 'cook', 'ready').expect(200);
+    expect((await cancel(o2.id, { reason })).body.error).toBe('admin_pin_required');
+    // админдин өзүнө PIN керек эмес
+    await cancel(o2.id, { reason }, 'admin').expect(200);
+  });
+
+  test('PIN’ди тандап табууга болбойт', async () => {
+    await openShift();
+    const o = (await create()).body;
+    await serve(o.id);
+    const rs = await Promise.all(
+      Array.from({ length: 8 }, (_, i) =>
+        cancel(o.id, { reason: 'Ката заказ', pin: String(1000 + i) }),
+      ),
+    );
+    expect(rs.filter((r) => r.body.error === 'invalid_pin')).toHaveLength(5);
+    expect(rs.filter((r) => r.status === 429)).toHaveLength(3);
+    expect((await cancel(o.id, { reason: 'Ката заказ', pin: '1234' })).status).toBe(429);
+  });
+
+  test('PIN’ди админ коёт, жоопто хэши жок', async () => {
+    const data = async () => (await http.get(API + '/admin/data').set(auth(tok.owner))).body;
+    const { users } = await data();
+    const by = (login) => users.find((u) => u.login === login);
+    const patch = (login, body, role = 'owner') =>
+      http
+        .patch(`${API}/admin/users/${by(login).id}`)
+        .set(auth(tok[role]))
+        .send(body);
+    expect(by('admin').has_pin).toBe(true);
+    expect(by('owner').has_pin).toBe(false);
+    expect((await patch('owner', { pin: '4321' }, 'admin')).status).toBe(403);
+    expect((await patch('owner', { pin: '12' })).status).toBe(400);
+    expect((await patch('cashier', { pin: '4321' })).body.error).toBe('pin_role');
+    expect((await patch('owner', { pin: '4321' })).body.has_pin).toBe(true);
+    expect((await patch('admin', { pin: null })).body.has_pin).toBe(false);
+    expect(JSON.stringify(await data())).not.toMatch(/pin_hash/);
+  });
+
+  test('менюнун орусчасы заказга көчүрүлөт', async () => {
+    const o = (await create()).body;
+    expect(o.items[1]).toMatchObject({
+      item_name: 'Кара чай (чайнек)',
+      item_name_ru: 'Чёрный чай (чайник)',
+    });
+    const item = (await http.get(API + '/menu')).body.items.find((i) => i.id === 3);
+    expect(item).toMatchObject({ weight_ru: '5 шт.', description_ru: 'Баранина, лук, 5 штук' });
   });
 });
 
@@ -432,8 +599,9 @@ describe('смена жана отчеттор', () => {
     expect(s.current.orders).toBeGreaterThan(50);
     expect(s.previous.turnover).toBeGreaterThan(0);
     const shifts = (await http.get(API + '/shifts').set(auth(tok.owner))).body;
-    expect(shifts.length).toBe(45);
-    expect(shifts.every((x) => x.z_report.difference === 0)).toBe(true);
+    const closed = shifts.filter((x) => x.closed_at);
+    expect(closed.length).toBe(45);
+    expect(closed.every((x) => x.z_report.difference === 0)).toBe(true);
   });
 });
 

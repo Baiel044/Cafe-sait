@@ -19,7 +19,7 @@ export const useCart = defineStore('cart', {
     add(item, n = 1) {
       const l = this.lines.find((x) => x.id === item.id);
       if (l) l.quantity = Math.min(99, l.quantity + n);
-      else this.lines.push({ id: item.id, name: item.name, price: item.price, emoji: item.emoji, quantity: n });
+      else this.lines.push({ id: item.id, name: item.name, name_ru: item.name_ru, price: item.price, emoji: item.emoji, quantity: n });
       this.persist();
     },
     dec(id) {
@@ -42,7 +42,7 @@ export const useCart = defineStore('cart', {
       const map = new Map(items.map((i) => [i.id, i]));
       this.lines = this.lines
         .filter((l) => map.has(l.id) && map.get(l.id).is_available)
-        .map((l) => ({ ...l, name: map.get(l.id).name, price: map.get(l.id).price }));
+        .map((l) => ({ ...l, name: map.get(l.id).name, name_ru: map.get(l.id).name_ru, price: map.get(l.id).price }));
       this.persist();
     },
   },

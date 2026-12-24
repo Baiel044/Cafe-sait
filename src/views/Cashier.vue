@@ -31,6 +31,33 @@
           <button class="btn" @click="modal = 'close'">{{ t('closeShift') }}</button>
         </section>
 
+        <!-- 0. Сайттан «Алып кетүү»: ырасталмайынча кухняга кетпейт -->
+        <section v-if="pending.length" class="confirm">
+          <h2>📞 {{ t('toConfirm') }} <span class="badge b-pending">{{ pending.length }}</span></h2>
+          <p class="small muted">{{ t('confirmHint') }}</p>
+          <div class="confirm-list">
+            <article v-for="o in pending" :key="o.id" class="ocard card" :class="{ flash: fresh.has(o.id) }">
+              <header class="row">
+                <b class="no">№{{ o.order_number }}</b>
+                <span class="small">{{ o.customer_name }}</span>
+                <div class="spacer"></div>
+                <span class="small muted">{{ formatTime(o.created_at) }}</span>
+              </header>
+              <a class="call num" :href="'tel:' + o.customer_phone.replace(/[^+\d]/g, '')">{{ o.customer_phone }}</a>
+              <PayBadge :order="o" />
+              <OrderItems :items="o.items" />
+              <p v-if="o.comment" class="comment">💬 {{ o.comment }}</p>
+              <footer class="row">
+                <b class="sum num">{{ formatSom(o.total_amount) }}</b>
+                <div class="spacer"></div>
+                <button class="btn btn-danger btn-sm" @click="startCancel(o)">{{ t('reject') }}</button>
+                <button v-if="o.payment_claimed_at" class="btn btn-sm" @click="startPay(o)">{{ t('pay') }}</button>
+                <button class="btn btn-ok" @click="setStatus(o, 'accepted')">{{ t('confirmOrder') }}</button>
+              </footer>
+            </article>
+          </div>
+        </section>
+
         <div class="cols">
           <!-- 1. Жаңы жана кухняда даярдалып жаткан заказдар -->
           <section class="col">
@@ -44,14 +71,16 @@
                 <span class="small muted">{{ formatTime(o.created_at) }}</span>
               </header>
               <div class="small muted">
-                {{ where(o) }} · {{ o.source === 'cashier' ? t('walkIn') : `${o.customer_name} · ${o.customer_phone}` }}
+                {{ [where(o), who(o)].filter(Boolean).join(' · ') }}
               </div>
+              <PayBadge :order="o" />
               <OrderItems :items="o.items" />
               <p v-if="o.comment" class="comment">💬 {{ o.comment }}</p>
               <footer class="row">
                 <b class="sum num">{{ formatSom(o.total_amount) }}</b>
                 <div class="spacer"></div>
-                <button class="btn btn-danger btn-sm" @click="startCancel(o)">{{ t('cancel') }}</button>
+                <button v-if="!o.paid_at" class="btn btn-danger btn-sm" @click="startCancel(o)">{{ t('cancel') }}</button>
+                <button v-if="!o.paid_at" class="btn btn-sm" :class="{ 'btn-ok': o.payment_claimed_at }" @click="startPay(o)">{{ t('prepay') }}</button>
               </footer>
             </article>
           </section>
@@ -67,8 +96,10 @@
                 <div class="spacer"></div>
                 <span class="small muted">{{ o.customer_name }}</span>
               </header>
+              <PayBadge :order="o" />
               <OrderItems :items="o.items" :show-price="false" />
-              <button class="btn btn-ok btn-block" @click="serve(o)">{{ t('markServed') }}</button>
+              <button class="btn btn-ok btn-block" @click="setStatus(o, 'served')">{{ t('markServed') }}</button>
+              <button v-if="!o.paid_at" class="btn btn-sm btn-block" @click="startPay(o)">{{ t('prepay') }} · {{ formatSom(o.total_amount) }}</button>
             </article>
           </section>
 
@@ -84,8 +115,9 @@
                 <span class="small muted">{{ formatTime(o.created_at) }}</span>
               </header>
               <div class="small muted">
-                {{ o.source === 'cashier' ? t('walkIn') : `${o.customer_name} · ${o.customer_phone}` }} · {{ methodIcon[o.payment_method] }} {{ t(o.payment_method) }}
+                {{ [who(o), `${methodIcon[o.payment_method]} ${t(o.payment_method)}`].filter(Boolean).join(' · ') }}
               </div>
+              <PayBadge :order="o" />
               <OrderItems :items="o.items" />
               <footer class="row">
                 <b class="sum num">{{ formatSom(o.total_amount) }}</b>
@@ -149,7 +181,12 @@
       <form class="modal stack" @submit.prevent="doCancel">
         <h2>{{ t('cancel') }} — №{{ current.order_number }}</h2>
         <label class="field"><span>{{ t('reason') }} *</span><textarea v-model="reason" required minlength="3"></textarea></label>
-        <div class="row"><button type="button" class="btn" @click="modal = null">{{ t('close') }}</button><div class="spacer" /><button class="btn btn-danger" :disabled="reason.trim().length < 3">{{ t('cancel') }}</button></div>
+        <label v-if="askPin" class="field">
+          <span>{{ t('adminPin') }} *</span>
+          <input v-model="pin" type="password" inputmode="numeric" autocomplete="one-time-code" maxlength="8" required />
+          <small class="muted">{{ t('adminPinHint') }}</small>
+        </label>
+        <div class="row"><button type="button" class="btn" @click="modal = null">{{ t('close') }}</button><div class="spacer" /><button class="btn btn-danger" :disabled="reason.trim().length < 3 || (askPin && pin.length < 4)">{{ t('cancel') }}</button></div>
       </form>
     </div>
 
@@ -195,13 +232,13 @@
         <input v-model="manualQ" type="search" :placeholder="t('search')" />
         <div class="mlist">
           <button v-for="it in manualItems" :key="it.id" type="button" class="mitem" :disabled="!it.is_available" @click="addManual(it)">
-            <span>{{ it.emoji }} {{ it.name }}</span><span class="num muted">{{ formatSom(it.price, false) }}</span>
+            <span>{{ it.emoji }} {{ loc(it) }}</span><span class="num muted">{{ formatSom(it.price, false) }}</span>
             <b v-if="manual.lines[it.id]" class="cnt">{{ manual.lines[it.id] }}</b>
           </button>
         </div>
         <ul class="mlines">
           <li v-for="(q, id) in manual.lines" :key="id" class="row">
-            <span>{{ menuMap[id]?.name }}</span><div class="spacer" />
+            <span>{{ loc(menuMap[id]) }}</span><div class="spacer" />
             <button type="button" class="btn btn-sm" @click="decManual(id)">−</button><b class="num">{{ q }}</b>
             <button type="button" class="btn btn-sm" @click="addManual(menuMap[id])">+</button>
           </li>
@@ -222,7 +259,10 @@
 <script setup>
 import { ref, reactive, computed, onMounted, onUnmounted, watch, nextTick } from 'vue';
 import { api, realtime } from '../api/index.js';
-import { t } from '../i18n.js';
+import { t, loc } from '../i18n.js';
+import { matcher } from '../utils/search.js';
+import { cafeName, setCafeName } from '../utils/cafe.js';
+import { useAuth } from '../stores/auth.js';
 import { formatSom, sub, mul, sum } from '../utils/money.js';
 import { formatTime, dayKey } from '../utils/time.js';
 import { beep, unlockSound } from '../utils/sound.js';
@@ -230,6 +270,7 @@ import { printReceipt, printZReport, receiptHtml } from '../utils/print.js';
 import { toast, toastError } from '../utils/toast.js';
 import StaffBar from '../components/StaffBar.vue';
 import OrderItems from '../components/OrderItems.vue';
+import PayBadge from '../components/PayBadge.vue';
 
 const methodIcon = { cash: '💵', card: '💳', qr: '📱' };
 const orders = ref([]);
@@ -246,7 +287,7 @@ const recvInput = ref(null);
 const reason = ref('');
 const receipt = ref(null);
 const zShift = ref(null);
-const cafeName = ref('');
+const pin = ref('');
 const fresh = reactive(new Set());
 const soundOk = ref(false);
 const printerWidth = ref(localStorage.getItem('cafe-printer-width') || '80');
@@ -254,6 +295,9 @@ watch(printerWidth, (v) => localStorage.setItem('cafe-printer-width', v));
 
 const byTime = (a, b) => a.created_at - b.created_at;
 const where = (o) => (o.type === 'dine_in' ? t('tableNo') + o.table_number : t('takeaway'));
+// Столдогу кардардан аты-жөнү суралбайт
+const who = (o) => (o.source === 'cashier' ? t('walkIn') : [o.customer_name, o.customer_phone].filter(Boolean).join(' · '));
+const pending = computed(() => orders.value.filter((o) => o.status === 'pending').sort(byTime));
 const cooking = computed(() => orders.value.filter((o) => ['accepted', 'cooking'].includes(o.status)).sort(byTime));
 const ready = computed(() => orders.value.filter((o) => o.status === 'ready').sort(byTime));
 const waiting = computed(() => orders.value.filter((o) => o.status === 'served').sort(byTime));
@@ -272,7 +316,7 @@ async function load() {
   try {
     const today = dayKey(Date.now());
     const [active, todays, sh] = await Promise.all([
-      api.listOrders({ status: 'accepted,cooking,ready,served' }),
+      api.listOrders({ status: 'pending,accepted,cooking,ready,served' }),
       api.listOrders({ date: today }),
       api.currentShift(),
     ]);
@@ -287,7 +331,7 @@ async function load() {
 
 async function loadCafe() {
   try {
-    cafeName.value = (await api.settings()).name;
+    setCafeName((await api.settings()).name);
   } catch {
     /* */
   }
@@ -341,12 +385,16 @@ async function reprint(o) {
 function startCancel(o) {
   current.value = o;
   reason.value = '';
+  pin.value = '';
   modal.value = 'cancel';
 }
+// Тамак даяр болгондон кийин кассир өз алдынча жокко чыгара албайт (сервер да текшерет)
+const auth = useAuth();
+const askPin = computed(() => auth.role === 'cashier' && ['ready', 'served'].includes(current.value?.status));
 
 async function doCancel() {
   try {
-    await api.cancelOrder(current.value.id, reason.value);
+    await api.cancelOrder(current.value.id, { reason: reason.value, ...(askPin.value && { pin: pin.value }) });
     modal.value = null;
     await load();
   } catch (e) {
@@ -354,9 +402,9 @@ async function doCancel() {
   }
 }
 
-async function serve(o) {
+async function setStatus(o, status) {
   try {
-    await api.setOrderStatus(o.id, 'served');
+    await api.setOrderStatus(o.id, status);
     await load();
   } catch (e) {
     toastError(e);
@@ -379,7 +427,7 @@ const menu = ref([]);
 const menuMap = computed(() => Object.fromEntries(menu.value.map((i) => [i.id, i])));
 const manualQ = ref('');
 const manual = reactive({ lines: {}, type: 'takeaway', table_number: null, comment: '' });
-const manualItems = computed(() => menu.value.filter((i) => i.name.toLowerCase().includes(manualQ.value.toLowerCase())));
+const manualItems = computed(() => menu.value.filter(matcher(manualQ.value)));
 const manualTotal = computed(() => sum(Object.entries(manual.lines).map(([id, q]) => mul(menuMap.value[id]?.price || 0, q))));
 
 async function openManual() {
@@ -424,6 +472,11 @@ onMounted(() => {
       beep(3);
       toast(`🔔 ${t('newOrder')} №${d.order_number}`);
     }),
+    realtime.on('order:claim', async (d) => {
+      await load();
+      beep(2);
+      toast(`📱 №${d.order_number}: ${t('claimed')}`);
+    }),
     realtime.on('order:status', (d) => {
       if (d.status === 'ready') beep(1);
       load();
@@ -444,6 +497,11 @@ onUnmounted(() => offs.forEach((f) => f()));
 .stat span { font-size: 0.8rem; font-weight: 600; color: var(--muted); }
 .stat b { font-family: var(--font-display); font-weight: 600; }
 .stat b { font-size: 1.05rem; }
+.confirm { margin-bottom: 1.2rem; }
+.confirm h2 { display: flex; align-items: center; gap: 0.5rem; margin-bottom: 0.2rem; }
+.confirm-list { display: grid; gap: 0.75rem; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); margin-top: 0.6rem; }
+.confirm-list .ocard { margin: 0; border-color: var(--warn); }
+.call { display: inline-block; padding: 0.3rem 0; font-weight: 700; font-size: 1.1rem; }
 .cols { display: grid; gap: 1rem; }
 @media (min-width: 900px) { .cols { grid-template-columns: 1.3fr 1fr 1fr; } }
 .col h2 { display: flex; align-items: center; gap: 0.5rem; }

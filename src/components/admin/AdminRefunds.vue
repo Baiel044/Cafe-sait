@@ -63,7 +63,7 @@ onMounted(load);
 watch(date, load);
 
 const list = computed(() => orders.value.filter((o) => !q.value || o.order_number.includes(q.value.replace(/\D/g, ''))));
-const refundable = (o) => o.status === 'paid';
+const refundable = (o) => !!o.paid_at && !['refunded', 'cancelled'].includes(o.status);
 function start(o) {
   cur.value = o;
   reason.value = '';

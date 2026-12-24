@@ -5,7 +5,7 @@
       <table class="tbl small">
         <thead><tr><th>{{ t('when') }}</th><th>{{ t('user') }}</th><th>{{ t('action') }}</th><th>{{ t('entity') }}</th><th>{{ t('oldValue') }}</th><th>{{ t('newValue') }}</th></tr></thead>
         <tbody>
-          <tr v-for="l in log" :key="l.id" :class="{ hl: ['price_change', 'order_cancel', 'order_refund'].includes(l.action) }">
+          <tr v-for="l in log" :key="l.id" :class="{ hl: ['price_change', 'order_cancel', 'order_refund', 'pin_failed'].includes(l.action) }">
             <td class="nowrap">{{ formatDateTime(l.created_at) }}</td>
             <td>{{ l.user_name }}</td>
             <td><code>{{ l.action }}</code></td>

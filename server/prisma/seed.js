@@ -25,6 +25,8 @@ const USERS = [
     login: 'admin',
     role: 'admin',
     password: process.env.SEED_ADMIN_PASSWORD || 'admin123',
+    // Өндүрүштө демейки PIN жок: берилбесе, админ панелден коюлат
+    pin: process.env.SEED_ADMIN_PIN || (process.env.NODE_ENV === 'production' ? '' : '1234'),
   },
   {
     name: 'Кассир',
@@ -45,10 +47,21 @@ export async function seed(db = prisma, { withMenu = true } = {}) {
     console.log('seed: база толтурулган, өткөрүп жиберилди');
     return false;
   }
+  // Жаңы кафе: аты жана байланышы .env аркылуу берилет (кийин админ панелден өзгөрөт)
+  const env = process.env;
+  const sample = menu.settings;
+  const cafe = {
+    ...sample,
+    name: env.CAFE_NAME || sample.name,
+    hours: env.CAFE_HOURS || sample.hours,
+    // Чыныгы кафеде үлгү дарек менен үлгү номер көрүнбөсүн
+    address: env.CAFE_ADDRESS || (env.CAFE_NAME ? '' : sample.address),
+    phone: env.CAFE_PHONE || (env.CAFE_NAME ? '' : sample.phone),
+  };
   await db.settings.upsert({
     where: { id: 1 },
     update: {},
-    create: { id: 1, ...menu.settings, payment_qr_text: `${menu.settings.name}: QR-төлөм` },
+    create: { id: 1, ...cafe, payment_qr_text: `${cafe.name}: QR-төлөм` },
   });
   for (const u of USERS) {
     await db.user.create({
@@ -57,6 +70,7 @@ export async function seed(db = prisma, { withMenu = true } = {}) {
         login: u.login,
         role: u.role,
         password_hash: await bcrypt.hash(u.password, 10),
+        pin_hash: u.pin ? await bcrypt.hash(u.pin, 10) : null,
       },
     });
   }
@@ -75,8 +89,11 @@ export async function seed(db = prisma, { withMenu = true } = {}) {
         id: i.id,
         category_id: i.category_id,
         name: i.name,
+        name_ru: i.name_ru,
         description: i.description,
+        description_ru: i.description_ru,
         weight: i.weight,
+        weight_ru: i.weight_ru,
         price: i.price.toFixed(2),
         emoji: i.emoji,
         image_url: i.image_url,

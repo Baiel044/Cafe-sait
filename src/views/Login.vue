@@ -58,6 +58,7 @@ import { useAuth, homeForRole } from '../stores/auth.js';
 import { api } from '../api/index.js';
 import { DEMO_USERS } from '../api/local/seed.js';
 import { t } from '../i18n.js';
+import { cafeName, setCafeName } from '../utils/cafe.js';
 import { toastError } from '../utils/toast.js';
 import LangSwitch from '../components/LangSwitch.vue';
 import Ornament from '../components/Ornament.vue';
@@ -70,14 +71,13 @@ const password = ref('');
 const busy = ref(false);
 const showPw = ref(false);
 const shake = ref(false);
-const cafeName = ref('Байэл');
 const loginEl = ref(null);
 
 onMounted(async () => {
   if (window.matchMedia('(min-width: 820px)').matches) loginEl.value?.focus();
   try {
     const m = await api.getMenu();
-    if (m?.cafe?.name) cafeName.value = m.cafe.name;
+    setCafeName(m?.cafe?.name);
   } catch {
     /* аталыш демейки бойдон калат */
   }

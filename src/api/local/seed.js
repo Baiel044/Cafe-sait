@@ -8,17 +8,23 @@ export const DEMO_USERS = [
   { name: 'Нурлан (ашпозчу)', login: 'cook', password: 'cook123', role: 'cook' },
 ];
 
-export const DB_VERSION = 3;
+export const DB_VERSION = 4;
+
+// Демодо админдин PIN'и — 1234 (кассир берилген заказды жокко чыгарганда суралат)
+export const DEMO_PIN = '1234';
 
 const menuItemFrom = (i, id = i.id) => ({
   id,
   category_id: i.category_id,
   name: i.name,
+  name_ru: i.name_ru || '',
   description: i.description || '',
+  description_ru: i.description_ru || '',
   price: i.price,
   image_url: i.image_url || null,
   emoji: i.emoji || '🍽️',
   weight: i.weight || '',
+  weight_ru: i.weight_ru || '',
   is_available: true,
   is_archived: false,
 });
@@ -27,6 +33,7 @@ const menuItemFrom = (i, id = i.id) => ({
  * Браузерде мурунку версиядан калган демо базаны жаңыртат. Өзгөрсө true кайтарат.
  * v2: «Байэл» аталышы; жаңы тамактар; төлөм акырында (мурун төлөнгөн заказдар — 'paid').
  * v3: сүрөтү жок баштапкы тамактарга сүрөт (админ жүктөгөн сүрөткө тийбейт).
+ * v4: менюнун орусчасы; Википедиядагы сүрөттөрдүн ордуна сайттын өз сүрөттөрү.
  */
 export function migrateDb(db, menu = menuJson) {
   if ((db.version || 1) >= DB_VERSION) return false;
@@ -42,8 +49,15 @@ export function migrateDb(db, menu = menuJson) {
     db.seq.menu_items = Math.max(db.seq.menu_items, ...db.menu_items.map((x) => x.id)) + 1;
     db.menu_items.push(menuItemFrom(i, db.seq.menu_items));
   }
-  const photos = new Map(menu.items.map((i) => [i.name, i.image_url]));
-  for (const i of db.menu_items) if (!i.image_url && photos.get(i.name)) i.image_url = photos.get(i.name);
+  const base = new Map(menu.items.map((i) => [i.name, i]));
+  for (const i of db.menu_items) {
+    const b = base.get(i.name);
+    if (b && (!i.image_url || i.image_url.includes('wikimedia.org'))) i.image_url = b.image_url;
+    i.name_ru ??= b?.name_ru || '';
+    // Админ кыргызчасын өзгөрткөн болсо, эски котормо туура келбейт
+    i.description_ru ??= (b?.description === i.description && b?.description_ru) || '';
+    i.weight_ru ??= (b?.weight === i.weight && b?.weight_ru) || '';
+  }
   // Эски жолдо 'paid','cooking','ready','served' заказдар төлөнүп бүткөн — эми алардын акыркы статусу 'paid'
   for (const o of db.orders) if (['cooking', 'ready', 'served'].includes(o.status) && o.paid_at) o.status = 'paid';
   db.version = DB_VERSION;
@@ -59,6 +73,7 @@ export async function createInitialDb(now = Date.now(), menu = menuJson) {
       name: u.name,
       login: u.login,
       password_hash: await hashPassword(u.password),
+      pin_hash: u.role === 'admin' ? await hashPassword(DEMO_PIN) : null,
       role: u.role,
       is_active: true,
       created_at: now,
@@ -85,7 +100,7 @@ export async function createInitialDb(now = Date.now(), menu = menuJson) {
       kitchen_alert_minutes: 15,
       day_start_hour: 0,
       payment_qr_image: null,
-      payment_qr_text: 'DEMO-QR-PAYMENT: Байэл, MBank 0555 000 000',
+      payment_qr_text: `DEMO-QR-PAYMENT: ${menu.settings.name}, MBank 0555 000 000`,
     },
     users,
     categories,

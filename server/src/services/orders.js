@@ -1,13 +1,17 @@
+import bcrypt from 'bcrypt';
 import { prisma } from '../db.js';
 import { ApiError } from '../lib/errors.js';
 import { audit } from '../lib/audit.js';
 import { dec } from '../lib/serialize.js';
 import { mul, sum, sub } from '../../../shared/money.js';
 import { dayKey } from '../../../shared/time.js';
+import { isOpenAt } from '../../../shared/hours.js';
 import { getSettings } from './settings.js';
 import { ORDER_INCLUDE, statusView, kitchenView, fullView } from './views.js';
 
 const num = (d) => (d === null || d === undefined ? d : Number(d));
+// Жабыла элек статустар
+const UNPAID = ['pending', 'accepted', 'cooking', 'ready', 'served'];
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export async function findOrder(id, tx = prisma) {
@@ -15,6 +19,13 @@ export async function findOrder(id, tx = prisma) {
   const o = await tx.order.findUnique({ where: { id }, include: ORDER_INCLUDE });
   if (!o) throw new ApiError(404, 'order_not_found');
   return o;
+}
+
+/** Заказды кулпулап окуйт: төлөм, статус жана жокко чыгаруу бири-бирин күтөт. */
+async function lockOrder(tx, id) {
+  if (!UUID_RE.test(String(id))) throw new ApiError(404, 'order_not_found');
+  await tx.$queryRaw`SELECT id FROM orders WHERE id = ${id}::uuid FOR UPDATE`;
+  return findOrder(id, tx);
 }
 
 export async function openShiftOf(cashierId, tx = prisma) {
@@ -38,11 +49,19 @@ async function transition(tx, id, from, to, extra = {}, errorCode = 'invalid_sta
 export async function createOrder(data, staff, bus) {
   const order = await prisma.$transaction(async (tx) => {
     const settings = await getSettings(tx);
-    if (!staff && !settings.accepting_orders) throw new ApiError(409, 'not_accepting_orders');
+    if (!staff) {
+      if (!settings.accepting_orders) throw new ApiError(409, 'not_accepting_orders');
+      if (!isOpenAt(settings.hours, Date.now())) throw new ApiError(409, 'cafe_closed');
+    }
+    // Смена ачык болбосо заказды алып, акчасын ала турган киши жок
+    if (staff?.role === 'cashier') {
+      if (!(await openShiftOf(staff.id, tx))) throw new ApiError(409, 'shift_not_open');
+    } else if (!(await tx.shift.count({ where: { closed_at: null } })))
+      throw new ApiError(409, staff ? 'shift_not_open' : 'no_open_shift');
 
     let tableNumber = null;
     if (data.type === 'dine_in') {
-      const t = data.table_token
+      const t = !staff
         ? await tx.cafeTable.findUnique({ where: { qr_token: data.table_token } })
         : await tx.cafeTable.findUnique({ where: { number: data.table_number } });
       if (!t) throw new ApiError(400, 'table_not_found');
@@ -65,11 +84,14 @@ export async function createOrder(data, staff, bus) {
         menu_item_id: mi.id,
         category_id: mi.category_id,
         item_name: mi.name,
+        item_name_ru: mi.name_ru,
         unit_price: dec(price),
         quantity,
         line_total: dec(mul(price, quantity)),
       });
     }
+    // Сайттан «Алып кетүү»: кассир ырастамайынча кухняга кетпейт
+    const status = !staff && data.type === 'takeaway' ? 'pending' : 'accepted';
     const total = sum(items.map((i) => Number(i.line_total)));
 
     const day = dayKey(Date.now(), settings.day_start_hour);
@@ -88,16 +110,21 @@ export async function createOrder(data, staff, bus) {
         customer_phone: data.customer_phone || '',
         comment: data.comment || '',
         payment_method: data.payment_method,
+        status,
         total_amount: dec(total),
         source: staff ? 'cashier' : 'site',
         created_by: staff?.id ?? null,
         items: { create: items },
-        status_history: { create: [{ status: 'accepted' }] },
+        status_history: { create: [{ status }] },
       },
       include: ORDER_INCLUDE,
     });
   });
-  bus.emit('order:new', { id: order.id, order_number: order.order_number });
+  bus.emit('order:new', {
+    id: order.id,
+    order_number: order.order_number,
+    status: order.status,
+  });
   return statusView(order);
 }
 
@@ -109,6 +136,8 @@ export async function getStatus(id) {
 export async function listOrders(user, { status, date, from, to } = {}) {
   const where = {};
   if (status) where.status = { in: String(status).split(',').filter(Boolean) };
+  // Кассир ырастай элек заказ кухняга көрүнбөйт
+  if (user.role === 'cook') where.NOT = { status: 'pending' };
   if (date) where.order_day = String(date);
   if (from || to)
     where.created_at = {
@@ -124,7 +153,11 @@ export async function listOrders(user, { status, date, from, to } = {}) {
   return user.role === 'cook' ? list.map(kitchenView) : list.map(fullView);
 }
 
-/** POST /orders/:id/pay — төлөм, чек, заказ кухняга кетет. */
+/**
+ * POST /orders/:id/pay — төлөм жана чек.
+ * Берилген заказ төлөнүп жабылат. Андан мурун төлөнсө (алдын ала), заказ кухнядагы жолун улантат
+ * жана берилгенде өзү жабылат. Ырасталбаган заказ төлөм менен кошо ырасталат.
+ */
 export async function payOrder(user, id, { method, received_amount }, bus) {
   const res = await prisma.$transaction(async (tx) => {
     // closeShift() менен бир кулпу: смена жабылып жатканда төлөм ага жабышпайт,
@@ -132,9 +165,8 @@ export async function payOrder(user, id, { method, received_amount }, bus) {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(${user.id})`;
     const shift = await openShiftOf(user.id, tx);
     if (!shift) throw new ApiError(409, 'shift_not_open');
-    const o = await findOrder(id, tx);
-    // Төлөм акырында: тамак берилгенден кийин гана
-    if (o.status !== 'served') throw new ApiError(409, 'order_not_payable');
+    const o = await lockOrder(tx, id);
+    if (o.paid_at || !UNPAID.includes(o.status)) throw new ApiError(409, 'order_not_payable');
     const total = num(o.total_amount);
     let received = total;
     let change = 0;
@@ -165,34 +197,81 @@ export async function payOrder(user, id, { method, received_amount }, bus) {
       where: { id: receipt.id },
       data: { receipt_number: receiptNumber },
     });
-    await transition(
-      tx,
-      o.id,
-      'served',
-      'paid',
-      { payment_method: method, paid_at: now, receipt_number: receiptNumber },
-      'order_not_payable',
-    );
+    const paid = { payment_method: method, paid_at: now, receipt_number: receiptNumber };
+    const next = { served: 'paid', pending: 'accepted' }[o.status];
+    if (next) await transition(tx, o.id, o.status, next, paid, 'order_not_payable');
+    else await tx.order.update({ where: { id: o.id }, data: paid });
     return { order: fullView(await findOrder(o.id, tx)), payment, receipt: r2 };
   });
   bus.emit('order:paid', { id: res.order.id, order_number: res.order.order_number });
   bus.emit('order:status', {
     id: res.order.id,
     order_number: res.order.order_number,
-    status: 'paid',
+    status: res.order.status,
   });
   return res;
 }
 
-/** POST /orders/:id/cancel — төлөнө элек заказ, себеби милдеттүү. */
-export async function cancelOrder(user, id, reason, bus) {
+/** POST /orders/:id/claim — кардар QR менен которгонун билдирет, кассир текшерип ырастайт. */
+export async function claimPayment(id, bus) {
+  const { o, isNew } = await prisma.$transaction(async (tx) => {
+    const o = await lockOrder(tx, id);
+    if (o.paid_at || !UNPAID.includes(o.status)) throw new ApiError(409, 'order_not_payable');
+    if (o.payment_claimed_at) return { o, isNew: false };
+    await tx.order.update({
+      where: { id },
+      data: { payment_claimed_at: new Date(), payment_method: 'qr' },
+    });
+    return { o: await findOrder(id, tx), isNew: true };
+  });
+  if (isNew) bus.emit('order:claim', { id: o.id, order_number: o.order_number });
+  return statusView(o);
+}
+
+// PIN'ди тандап табууга каршы: бир кассир 10 мүнөттө 5 жолу гана жаңылыша алат
+const PIN_TRIES = 5;
+const PIN_WINDOW_MS = 10 * 60_000;
+const pinTries = new Map();
+
+async function approverByPin(user, order, pin) {
+  if (!pin) throw new ApiError(403, 'admin_pin_required');
+  const since = Date.now() - PIN_WINDOW_MS;
+  const tries = (pinTries.get(user.id) || []).filter((t) => t > since);
+  if (tries.length >= PIN_TRIES) throw new ApiError(429, 'too_many_requests');
+  // Аракет салыштырууга чейин саналат: параллель сурамдар чектен өтпөйт
+  pinTries.set(user.id, [...tries, Date.now()]);
+  const admins = await prisma.user.findMany({
+    where: { role: { in: ['admin', 'owner'] }, is_active: true, pin_hash: { not: null } },
+  });
+  for (const a of admins)
+    if (await bcrypt.compare(pin, a.pin_hash)) {
+      pinTries.delete(user.id);
+      return a;
+    }
+  await audit(prisma, user, 'pin_failed', 'order', order.order_number);
+  throw new ApiError(403, 'invalid_pin');
+}
+
+/**
+ * POST /orders/:id/cancel — төлөнө элек заказ, себеби милдеттүү.
+ * Тамак даяр же берилген болсо, кассирге админдин PIN'и керек.
+ */
+export async function cancelOrder(user, id, { reason, pin }, bus) {
+  const needsPin = (o) => user.role === 'cashier' && ['ready', 'served'].includes(o.status);
+  const cur = await findOrder(id);
+  if (cur.paid_at || !UNPAID.includes(cur.status))
+    throw new ApiError(409, 'only_unpaid_can_be_cancelled');
+  const approver = needsPin(cur) ? await approverByPin(user, cur, pin) : null;
   const o = await prisma.$transaction(async (tx) => {
-    const o = await findOrder(id, tx);
+    const o = await lockOrder(tx, id);
+    if (o.paid_at) throw new ApiError(409, 'only_unpaid_can_be_cancelled');
+    // PIN'сиз сурам менен катар ашпозчу «Даяр» басып жиберсе
+    if (needsPin(o) && !approver) throw new ApiError(403, 'admin_pin_required');
     const shift = await openShiftOf(user.id, tx);
     await transition(
       tx,
       o.id,
-      ['accepted', 'cooking', 'ready', 'served'],
+      UNPAID,
       'cancelled',
       {
         cancel_reason: reason,
@@ -205,6 +284,8 @@ export async function cancelOrder(user, id, reason, bus) {
     await audit(tx, user, 'order_cancel', 'order', o.order_number, null, {
       reason,
       amount: num(o.total_amount),
+      status: o.status,
+      ...(approver && { approved_by: approver.name }),
     });
     return findOrder(o.id, tx);
   });
@@ -215,9 +296,11 @@ export async function cancelOrder(user, id, reason, bus) {
 /** POST /orders/:id/refund — админ же ээси гана. */
 export async function refundOrder(user, id, reason, bus) {
   const o = await prisma.$transaction(async (tx) => {
-    const o = await findOrder(id, tx);
+    const o = await lockOrder(tx, id);
     const payment = await tx.payment.findUnique({ where: { order_id: o.id } });
-    await transition(tx, o.id, 'paid', 'refunded', {}, 'order_not_refundable');
+    // Алдын ала төлөнгөн, бирок бериле элек заказдын акчасы да кайтарылат
+    if (!payment) throw new ApiError(409, 'order_not_refundable');
+    await transition(tx, o.id, [...UNPAID, 'paid'], 'refunded', {}, 'order_not_refundable');
     const openShift = await tx.shift.findFirst({
       where: { closed_at: null },
       orderBy: { opened_at: 'desc' },
@@ -244,16 +327,18 @@ export async function refundOrder(user, id, reason, bus) {
 
 const RULES = {
   cook: { accepted: ['cooking', 'ready'], cooking: ['ready'] },
-  cashier: { ready: ['served'] },
+  cashier: { pending: ['accepted'], ready: ['served'] },
 };
 
 /** PATCH /orders/:id/status */
 export async function setStatus(user, id, status, bus) {
   const o = await prisma.$transaction(async (tx) => {
-    const o = await findOrder(id, tx);
+    const o = await lockOrder(tx, id);
     const rules = user.role === 'owner' ? { ...RULES.cook, ...RULES.cashier } : RULES[user.role];
     if (!rules?.[o.status]?.includes(status)) throw new ApiError(409, 'invalid_status_transition');
     await transition(tx, o.id, o.status, status);
+    // Алдын ала төлөнгөн заказ берилгенде жабылат
+    if (status === 'served' && o.paid_at) await transition(tx, o.id, 'served', 'paid');
     return findOrder(o.id, tx);
   });
   bus.emit('order:status', { id: o.id, order_number: o.order_number, status: o.status });

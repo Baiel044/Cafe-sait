@@ -4,7 +4,7 @@
       <h2>{{ t('settings') }}</h2>
       <label class="field"><span>{{ t('cafeName') }}</span><input v-model="s.name" type="text" /></label>
       <label class="field"><span>{{ t('address') }}</span><input v-model="s.address" type="text" /></label>
-      <label class="field"><span>{{ t('hours') }}</span><input v-model="s.hours" type="text" /></label>
+      <label class="field"><span>{{ t('hours') }}</span><input v-model="s.hours" type="text" /><small class="muted">{{ hours ? t('hoursOn', hours) : t('hoursOff') }}</small></label>
       <label class="field"><span>{{ t('phone') }}</span><input v-model="s.phone" type="tel" /></label>
       <div class="field">
         <span>{{ t('logo') }}</span>
@@ -48,15 +48,18 @@
 </template>
 
 <script setup>
-import { ref, onMounted, watch } from 'vue';
+import { ref, computed, onMounted, watch } from 'vue';
 import { api } from '../../api/index.js';
 import { t } from '../../i18n.js';
 import { qrDataUrl } from '../../utils/qr.js';
 import { toast, toastError } from '../../utils/toast.js';
 import { useAuth } from '../../stores/auth.js';
 import { useRouter } from 'vue-router';
+import { parseHours } from '../../../shared/hours.js';
+import { setCafeName } from '../../utils/cafe.js';
 
 const s = ref(null);
+const hours = computed(() => parseHours(s.value?.hours));
 const isImg = (v) => typeof v === 'string' && (v.startsWith('data:') || v.startsWith('/uploads/') || v.startsWith('https://'));
 const genQr = ref('');
 const auth = useAuth();
@@ -85,6 +88,7 @@ async function onImg(e, key, size) {
 async function save() {
   try {
     s.value = await api.saveSettings(s.value);
+    setCafeName(s.value.name);
     toast('✓ ' + t('save'));
   } catch (e) {
     toastError(e);

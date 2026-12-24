@@ -78,6 +78,13 @@ export function publicRoutes({ bus, config }) {
     }),
   );
 
+  // Кардар «Төлөдүм» басат. Заказдын UUID'син билген киши гана чакыра алат
+  r.post(
+    '/orders/:id/claim',
+    orderLimiter,
+    ah(async (req, res) => send(res, await orders.claimPayment(req.params.id, bus))),
+  );
+
   r.get(
     '/orders/:id/status',
     ah(async (req, res) => send(res, await orders.getStatus(req.params.id))),

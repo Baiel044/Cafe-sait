@@ -7,5 +7,6 @@ dist
 .DS_Store
 storage/
 backups/
+backup-config/
 !.env.http
 !.env.production.example

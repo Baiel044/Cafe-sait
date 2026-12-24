@@ -16,10 +16,12 @@ export const catView = (c) => ({
   is_active: c.is_active,
 });
 export const BCRYPT_ROUNDS = 10;
+const PIN_ROLES = ['admin', 'owner'];
 
 /** GET /menu — кардар үчүн */
 export async function publicMenu() {
   const s = await getSettings();
+  const shiftOpen = (await prisma.shift.count({ where: { closed_at: null } })) > 0;
   const categories = await prisma.category.findMany({
     where: { is_active: true },
     orderBy: [{ sort_order: 'asc' }, { id: 'asc' }],
@@ -40,6 +42,7 @@ export async function publicMenu() {
       phone: s.phone,
       logo: s.logo,
       accepting_orders: s.accepting_orders,
+      shift_open: shiftOpen,
       payment_qr_image: s.payment_qr_image,
       payment_qr_text: s.payment_qr_text,
     },
@@ -137,9 +140,12 @@ export async function saveMenuItem(user, id, data) {
     const fields = {
       category_id: data.category_id,
       name: data.name,
+      name_ru: data.name_ru,
       description: data.description,
+      description_ru: data.description_ru,
       price: dec(data.price),
       weight: data.weight,
+      weight_ru: data.weight_ru,
       emoji: data.emoji,
       is_available: data.is_available,
       ...(data.image_url !== undefined && { image_url: data.image_url }),
@@ -270,7 +276,9 @@ export async function updateUser(user, id, patch) {
     throw new ApiError(403, 'forbidden');
   if (u.id === user.id && (patch.is_active === false || (patch.role && patch.role !== u.role)))
     throw new ApiError(409, 'cannot_block_self');
+  if (patch.pin && !PIN_ROLES.includes(patch.role || u.role)) throw new ApiError(400, 'pin_role');
   const hash = patch.password ? await bcrypt.hash(patch.password, BCRYPT_ROUNDS) : null;
+  const pinHash = patch.pin ? await bcrypt.hash(patch.pin, BCRYPT_ROUNDS) : null;
   return prisma.$transaction(async (tx) => {
     const data = {};
     if (patch.role && patch.role !== u.role) {
@@ -285,6 +293,10 @@ export async function updateUser(user, id, patch) {
     if (hash) {
       data.password_hash = hash;
       await audit(tx, user, 'user_password', 'user', u.login);
+    }
+    if (patch.pin !== undefined) {
+      data.pin_hash = pinHash;
+      await audit(tx, user, 'user_pin', 'user', u.login);
     }
     return publicUser(await tx.user.update({ where: { id }, data }));
   });

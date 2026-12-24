@@ -57,6 +57,21 @@ test('окуялар туура бөлмөлөргө гана барат', async
   const cust = collect(custSock);
   const stranger = collect(await connect());
 
+  // ырасталбаган «Алып кетүү» кассага гана барат, ырасталганда кухня билет
+  const p = (await h.post(API + '/orders').send(orderBody({ type: 'takeaway' }))).body;
+  await wait(150);
+  expect(cashier.find((e) => e[0] === 'order:new')?.[1]).toMatchObject({
+    id: p.id,
+    status: 'pending',
+  });
+  expect(cook).toHaveLength(0);
+  await h.post(`${API}/orders/${p.id}/claim`);
+  await h.patch(`${API}/orders/${p.id}/status`).set(auth(tok.cashier)).send({ status: 'accepted' });
+  await wait(150);
+  expect(cashier.some((e) => e[0] === 'order:claim')).toBe(true);
+  expect(cook).toEqual([['order:status', expect.objectContaining({ id: p.id })]]);
+  cashier.length = cook.length = 0;
+
   const t0 = Date.now();
   const o = (await h.post(API + '/orders').send(orderBody())).body;
   custSock.emit('order:subscribe', o.id);
@@ -82,6 +97,6 @@ test('окуялар туура бөлмөлөргө гана барат', async
     'paid',
   ]);
   expect(cust.some((e) => e[0] === 'order:new' || e[0] === 'order:paid')).toBe(false);
-  expect(stranger.length).toBe(0); // башка кардар бөтөн заказдын статусун албайт
+  expect(stranger.filter((e) => e[0] !== 'menu:updated').length).toBe(0); // башка кардар бөтөн заказдын статусун албайт
   expect(cashier.filter((e) => e[0] === 'order:status').length).toBe(3);
 });

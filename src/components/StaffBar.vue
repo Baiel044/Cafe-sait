@@ -1,6 +1,6 @@
 <template>
   <header class="bar no-print">
-    <div class="brand"><span class="mark" aria-hidden="true">Б</span><b>{{ title }}</b></div>
+    <div class="brand"><span class="mark" aria-hidden="true">{{ cafeName.charAt(0) }}</span><b>{{ title }}</b></div>
     <nav class="links">
       <router-link v-for="l in links" :key="l.to" :to="l.to">{{ t(l.label) }}</router-link>
     </nav>
@@ -17,6 +17,7 @@ import { computed } from 'vue';
 import { useRouter } from 'vue-router';
 import { useAuth } from '../stores/auth.js';
 import { t } from '../i18n.js';
+import { cafeName } from '../utils/cafe.js';
 import LangSwitch from './LangSwitch.vue';
 
 defineProps({ title: { type: String, default: '' } });

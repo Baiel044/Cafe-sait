@@ -17,6 +17,7 @@
             <td><span class="badge" :class="u.is_active ? 'b-ready' : 'b-cancelled'">{{ u.is_active ? t('active') : t('blocked') }}</span></td>
             <td class="nowrap">
               <button class="btn btn-sm" @click="pw = { user: u, value: '' }">{{ t('newPassword') }}</button>
+              <button v-if="canPin(u)" class="btn btn-sm" @click="pinForm = { user: u, value: '' }">{{ t('setPin') }}{{ u.has_pin ? ' ✓' : '' }}</button>
               <button class="btn btn-sm" :class="{ 'btn-danger': u.is_active }" @click="update(u, { is_active: !u.is_active })">{{ u.is_active ? t('block') : t('unblock') }}</button>
             </td>
           </tr>
@@ -45,6 +46,15 @@
         <div class="row"><div class="spacer" /><button type="button" class="btn" @click="pw = null">{{ t('close') }}</button><button class="btn btn-primary">{{ t('save') }}</button></div>
       </form>
     </div>
+
+    <div v-if="pinForm" class="modal-bg" @click.self="pinForm = null">
+      <form class="modal stack" @submit.prevent="savePin">
+        <h2>{{ t('newPin') }} — {{ pinForm.user.name }}</h2>
+        <input v-model="pinForm.value" type="password" inputmode="numeric" pattern="[0-9]{4,8}" maxlength="8" autocomplete="new-password" :required="!pinForm.user.has_pin" :aria-label="t('newPin')" />
+        <p class="small muted">{{ t('pinHint') }}</p>
+        <div class="row"><div class="spacer" /><button type="button" class="btn" @click="pinForm = null">{{ t('close') }}</button><button class="btn btn-primary">{{ t('save') }}</button></div>
+      </form>
+    </div>
   </section>
 </template>
 
@@ -58,6 +68,9 @@ const users = ref([]);
 const me = ref(null);
 const form = ref(null);
 const pw = ref(null);
+const pinForm = ref(null);
+// Админ ээсинин PIN'ин өзгөртө албайт (сервер да текшерет)
+const canPin = (u) => u.role === 'admin' || (u.role === 'owner' && me.value?.role === 'owner');
 const roles = computed(() => (me.value?.role === 'owner' ? ['cashier', 'cook', 'admin', 'owner'] : ['cashier', 'cook', 'admin']));
 
 async function load() {
@@ -89,6 +102,16 @@ async function update(u, patch) {
     toastError(e);
   }
   await load();
+}
+async function savePin() {
+  try {
+    await api.updateUser(pinForm.value.user.id, { pin: pinForm.value.value || null });
+    pinForm.value = null;
+    await load();
+    toast('✓');
+  } catch (e) {
+    toastError(e);
+  }
 }
 async function changePw() {
   try {
