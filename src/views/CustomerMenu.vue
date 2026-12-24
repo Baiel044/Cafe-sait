@@ -11,7 +11,7 @@
       <FeltBand :height="26" unroll />
     </header>
 
-    <div v-if="loaded && !cafe.accepting_orders" class="closed">{{ t('notAccepting') }}</div>
+    <div v-if="loaded && blocked" class="closed">{{ blocked }}</div>
     <router-link v-if="lastOrder" :to="'/order/' + lastOrder.id" class="active-order">
       <span>{{ t('orderNo') }}{{ lastOrder.number }}</span><span class="small">{{ t('statusTitle') }}</span>
     </router-link>
@@ -47,17 +47,17 @@
                   <span v-else class="emoji" aria-hidden="true">{{ it.emoji }}</span>
                   <span v-if="!it.is_available" class="na">{{ t('unavailable') }}</span>
                 </div>
-                <h3>{{ it.name }}</h3>
-                <p class="cost"><span class="price num">{{ formatSom(it.price) }}</span><span v-if="it.weight" class="weight">{{ it.weight }}</span></p>
-                <button type="button" class="more" :aria-label="`${it.name}, ${formatSom(it.price)}`" @click="openDish(it, c)"></button>
-                <div v-if="it.is_available && cafe.accepting_orders" class="buy">
+                <h3>{{ loc(it) }}</h3>
+                <p class="cost"><span class="price num">{{ formatSom(it.price) }}</span><span v-if="it.weight" class="weight">{{ loc(it, 'weight') }}</span></p>
+                <button type="button" class="more" :aria-label="`${loc(it)}, ${formatSom(it.price)}`" @click="openDish(it, c)"></button>
+                <div v-if="it.is_available && !blocked" class="buy">
                   <Transition name="swap" mode="out-in">
                     <div v-if="cart.qtyOf(it.id)" key="q" class="stepper">
-                      <button :aria-label="'− ' + it.name" @click="cart.dec(it.id)">−</button>
+                      <button :aria-label="'− ' + loc(it)" @click="cart.dec(it.id)">−</button>
                       <b :key="cart.qtyOf(it.id)" class="num tick">{{ cart.qtyOf(it.id) }}</b>
-                      <button :aria-label="'+ ' + it.name" @click="add(it, $event)">+</button>
+                      <button :aria-label="'+ ' + loc(it)" @click="add(it, $event)">+</button>
                     </div>
-                    <button v-else key="a" class="add" :aria-label="t('addToCart') + ': ' + it.name" @click="add(it, $event)">
+                    <button v-else key="a" class="add" :aria-label="t('addToCart') + ': ' + loc(it)" @click="add(it, $event)">
                       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
                     </button>
                   </Transition>
@@ -123,7 +123,7 @@
       </button>
     </Transition>
 
-    <DishSheet v-if="dish" :item="dish" :tone="dishTone" :morphing="!!morphId" :can-order="!!(dish.is_available && cafe.accepting_orders)" @close="closeDish" @add="addDish" />
+    <DishSheet v-if="dish" :item="dish" :tone="dishTone" :morphing="!!morphId" :can-order="!!dish.is_available && !blocked" :blocked-text="blocked" @close="closeDish" @add="addDish" />
 
     <!-- Себет жана заказ берүү -->
     <Transition name="sheet">
@@ -140,18 +140,19 @@
                 <li v-for="l in cart.lines" :key="l.id">
                   <span class="em"><img v-if="imgOf(l.id)" :src="imgOf(l.id)" alt="" /><template v-else>{{ l.emoji }}</template></span>
                   <div class="ln">
-                    <b>{{ l.name }}</b>
+                    <b>{{ loc(l) }}</b>
                     <span class="num muted">{{ formatSom(mul(l.price, l.quantity)) }}</span>
                   </div>
                   <div class="stepper">
-                    <button :aria-label="'− ' + l.name" @click="cart.dec(l.id)">−</button>
+                    <button :aria-label="'− ' + loc(l)" @click="cart.dec(l.id)">−</button>
                     <b :key="l.quantity" class="num tick">{{ l.quantity }}</b>
-                    <button :aria-label="'+ ' + l.name" @click="cart.add(l)">+</button>
+                    <button :aria-label="'+ ' + loc(l)" @click="cart.add(l)">+</button>
                   </div>
                 </li>
               </TransitionGroup>
               <template v-if="cart.count">
-                <button class="btn btn-primary go" :disabled="!cafe.accepting_orders" @click="sheet = 'checkout'"><span>{{ t('checkout') }}</span><span class="price num">{{ formatSom(shownTotal) }}</span></button>
+                <p v-if="blocked" class="note">{{ blocked }}</p>
+                <button class="btn btn-primary go" :disabled="!!blocked" @click="sheet = 'checkout'"><span>{{ t('checkout') }}</span><span class="price num">{{ formatSom(shownTotal) }}</span></button>
                 <button class="btn btn-ghost btn-block" @click="cart.clear()">{{ t('clear') }}</button>
               </template>
               <button v-else class="btn btn-block" @click="sheet = null">{{ t('toMenu') }}</button>
@@ -168,35 +169,31 @@
               </div>
               <template v-if="form.type === 'dine_in'">
                 <p v-if="tableToken" class="from-qr"><b class="num">{{ tableNumber }}</b>{{ t('tableFromQr') }}</p>
-                <label v-else class="field" :class="{ bad: errors.table_number }">
-                  <span>{{ t('tableNo') }}</span>
-                  <input v-model.number="form.table_number" type="number" min="1" inputmode="numeric" :aria-invalid="!!errors.table_number" />
-                  <small v-if="errors.table_number" class="err" role="alert">{{ t('errTable') }}</small>
+                <p v-else class="note">{{ t('scanTable') }}</p>
+              </template>
+              <template v-else>
+                <label class="field" :class="{ bad: errors.customer_name }">
+                  <span>{{ t('yourName') }}</span>
+                  <input v-model="form.customer_name" type="text" autocomplete="name" maxlength="60" :aria-invalid="!!errors.customer_name" />
+                  <small v-if="errors.customer_name" class="err" role="alert">{{ t('errName') }}</small>
+                </label>
+                <label class="field" :class="{ bad: errors.customer_phone }">
+                  <span>{{ t('phone') }}</span>
+                  <input v-model="form.customer_phone" type="tel" autocomplete="tel" placeholder="0555 123 456" :aria-invalid="!!errors.customer_phone" />
+                  <small v-if="errors.customer_phone" class="err" role="alert">{{ t('errPhone') }}</small>
+                  <small v-else class="muted">{{ t('takeawayHint') }}</small>
                 </label>
               </template>
-              <label class="field" :class="{ bad: errors.customer_name }">
-                <span>{{ t('yourName') }}</span>
-                <input v-model="form.customer_name" type="text" autocomplete="name" maxlength="60" :aria-invalid="!!errors.customer_name" />
-                <small v-if="errors.customer_name" class="err" role="alert">{{ t('errName') }}</small>
-              </label>
-              <label class="field" :class="{ bad: errors.customer_phone }">
-                <span>{{ t('phone') }}</span>
-                <input v-model="form.customer_phone" type="tel" autocomplete="tel" placeholder="0555 123 456" :aria-invalid="!!errors.customer_phone" />
-                <small v-if="errors.customer_phone" class="err" role="alert">{{ t('errPhone') }}</small>
-              </label>
               <fieldset class="field pays">
                 <legend>{{ t('paymentMethod') }}</legend>
                 <label v-for="[v, k] in [['cash', 'cashAtDesk'], ['card', 'cardAtDesk'], ['qr', 'qrPay']]" :key="v" class="radio"><input v-model="form.payment_method" type="radio" name="pay" :value="v" />{{ t(k) }}</label>
               </fieldset>
-              <div v-if="form.payment_method === 'qr'" class="qrbox">
-                <img :src="cafe.payment_qr_image || payQr" alt="QR" width="180" height="180" />
-                <p class="small muted">{{ t('qrHint') }}</p>
-              </div>
+              <p v-if="form.payment_method === 'qr'" class="small muted">{{ t('qrNext') }}</p>
               <label class="field">
                 <span>{{ t('comment') }}</span>
                 <textarea v-model="form.comment" :placeholder="t('commentHint')" maxlength="300"></textarea>
               </label>
-              <button class="btn btn-primary go" :disabled="busy"><span>{{ t('placeOrder') }}</span><span class="price num">{{ formatSom(cart.total) }}</span></button>
+              <button class="btn btn-primary go" :disabled="busy || !!blocked || (form.type === 'dine_in' && !tableToken)"><span>{{ t('placeOrder') }}</span><span class="price num">{{ formatSom(cart.total) }}</span></button>
             </form>
           </Transition>
         </div>
@@ -209,17 +206,19 @@
 import { ref, reactive, computed, onMounted, onUnmounted, watch, nextTick } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { api, realtime } from '../api/index.js';
+import { isFinished, forgetLastOrder } from '../utils/lastOrder.js';
 import { useCart } from '../stores/cart.js';
-import { t, catName, locale } from '../i18n.js';
+import { t, loc, catName, locale } from '../i18n.js';
 import { formatSom, mul } from '../utils/money.js';
-import { qrDataUrl } from '../utils/qr.js';
+import { matcher } from '../utils/search.js';
+import { setCafeName } from '../utils/cafe.js';
 import { toastError } from '../utils/toast.js';
 import { AUTHOR } from '../data/author.js';
 import { customerOrderSchema } from '../../shared/schemas.js';
 import LangSwitch from '../components/LangSwitch.vue';
 import DishSheet from '../components/DishSheet.vue';
 import FeltBand from '../components/FeltBand.vue';
-import { TZ_OFFSET_MS } from '../utils/time.js';
+import { parseHours, minutesSinceOpen } from '../../shared/hours.js';
 
 const isDemo = import.meta.env.VITE_API_MODE !== 'http';
 const reduced = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -236,7 +235,6 @@ const activeCat = ref(null);
 const sheet = ref(null);
 const busy = ref(false);
 const formEl = ref(null);
-const payQr = ref('');
 const errors = reactive({});
 const tableToken = ref(sessionStorage.getItem('cafe-table-token'));
 const tableNumber = ref(Number(sessionStorage.getItem('cafe-table-number')) || null);
@@ -245,7 +243,6 @@ const lastOrder = ref(JSON.parse(localStorage.getItem('cafe-last-order') || 'nul
 const saved = JSON.parse(localStorage.getItem('cafe-customer') || '{}');
 const form = reactive({
   type: tableNumber.value ? 'dine_in' : 'takeaway',
-  table_number: tableNumber.value,
   customer_name: saved.name || '',
   customer_phone: saved.phone || '',
   comment: '',
@@ -263,12 +260,11 @@ async function load() {
   items.value = m.items;
   cart.syncWithMenu(m.items);
   loaded.value = true;
-  payQr.value = await qrDataUrl(m.cafe.payment_qr_text || 'demo', 360);
+  setCafeName(m.cafe.name);
 }
 
 const filtered = computed(() => {
-  const s = q.value.trim().toLowerCase();
-  return items.value.filter((i) => !s || i.name.toLowerCase().includes(s));
+  return items.value.filter(matcher(q.value));
 });
 const imgOf = (id) => items.value.find((i) => i.id === id)?.image_url || null;
 const itemsOf = (cid) => filtered.value.filter((i) => i.category_id === cid);
@@ -372,20 +368,21 @@ watch(
 const fab = ref(null);
 
 // Иш убактысы: «09:00 – 23:00». Түн ортосунан ашса да (18:00 – 02:00) туура эсептелет
-const minuteNow = ref(bishkekMinute());
-function bishkekMinute() {
-  return Math.floor((Date.now() + TZ_OFFSET_MS) / 60_000) % 1440;
-}
+// Сервер да ушул эле эреже менен текшерет (shared/hours.js)
+const nowTs = ref(Date.now());
 const schedule = computed(() => {
-  const m = String(cafe.value.hours || '').match(/(\d{1,2}):(\d{2}).*?(\d{1,2}):(\d{2})/);
-  if (!m) return null;
-  const start = +m[1] * 60 + +m[2];
-  const length = (+m[3] * 60 + +m[4] - start + 1440) % 1440 || 1440;
-  return { from: `${m[1]}:${m[2]}`, to: `${m[3]}:${m[4]}`, passed: (minuteNow.value - start + 1440) % 1440, length };
+  const h = parseHours(cafe.value.hours);
+  return h && { ...h, passed: minutesSinceOpen(h, nowTs.value) };
 });
-const isOpen = computed(() => {
-  if (!cafe.value.accepting_orders) return false;
-  return !schedule.value || schedule.value.passed < schedule.value.length;
+const inHours = computed(() => !schedule.value || schedule.value.passed < schedule.value.length);
+const isOpen = computed(() => !!cafe.value.accepting_orders && inHours.value);
+// Заказ эмне үчүн алынбай жатат; бош сап — алынат
+const blocked = computed(() => {
+  if (!loaded.value) return '';
+  if (!cafe.value.accepting_orders) return t('notAccepting');
+  if (!inHours.value) return t('closedOrders', schedule.value);
+  if (!cafe.value.shift_open) return t(isDemo ? 'noShiftDemo' : 'noShift');
+  return '';
 });
 // Футердеги күн сызыгы. Убакыт эркин текст менен жазылса (мисалы, күндөр боюнча), сызык ордуна текст чыгат
 const day = computed(() => {
@@ -431,7 +428,7 @@ async function submit() {
   Object.keys(errors).forEach((k) => delete errors[k]);
   const body = {
     ...form,
-    table_number: form.type === 'dine_in' && !tableToken.value ? form.table_number || null : null,
+    ...(form.type === 'dine_in' && { customer_name: '', customer_phone: '' }),
     table_token: form.type === 'dine_in' ? tableToken.value : null,
     items: cart.lines.map((l) => ({ menu_item_id: l.id, quantity: l.quantity })),
   };
@@ -445,17 +442,38 @@ async function submit() {
   busy.value = true;
   try {
     const o = await api.createOrder(body);
-    localStorage.setItem('cafe-customer', JSON.stringify({ name: form.customer_name, phone: form.customer_phone }));
+    if (form.type === 'takeaway') localStorage.setItem('cafe-customer', JSON.stringify({ name: form.customer_name, phone: form.customer_phone }));
     localStorage.setItem('cafe-last-order', JSON.stringify({ id: o.id, number: o.order_number }));
     cart.clear();
     sheet.value = null;
     router.push('/order/' + o.id);
   } catch (e) {
     toastError(e);
-    if (e.code === 'item_unavailable') load();
+    if (e.code === 'table_not_found') forgetTable();
+    if (['item_unavailable', 'no_open_shift', 'cafe_closed', 'not_accepting_orders'].includes(e.code)) load();
   } finally {
     busy.value = false;
   }
+}
+
+// QR жаңыртылса, браузерде калган эски токен жараксыз
+function forgetTable() {
+  tableToken.value = tableNumber.value = null;
+  sessionStorage.removeItem('cafe-table-token');
+  sessionStorage.removeItem('cafe-table-number');
+}
+
+// Жабылган заказдын тилкеси менюнун үстүнөн кетет
+async function checkLastOrder() {
+  if (!lastOrder.value) return;
+  try {
+    const o = await api.getOrderStatus(lastOrder.value.id);
+    if (!isFinished(o.status)) return;
+  } catch (e) {
+    if (e.status !== 404) return; // интернет үзүлсө, тилке калат
+  }
+  forgetLastOrder(lastOrder.value.id);
+  lastOrder.value = null;
 }
 
 // Стол QR-коду аркылуу кирсе стол номери автоматтык толтурулат
@@ -469,7 +487,6 @@ async function resolveTable() {
     sessionStorage.setItem('cafe-table-token', tableToken.value);
     sessionStorage.setItem('cafe-table-number', String(tbl.number));
     form.type = 'dine_in';
-    form.table_number = tbl.number;
   } catch (e) {
     toastError(e);
   }
@@ -477,8 +494,7 @@ async function resolveTable() {
 }
 
 // Кардар талааны оңдой баштаганда катасы дароо кетет
-for (const k of ['table_number', 'customer_name', 'customer_phone']) watch(() => form[k], () => delete errors[k]);
-watch(() => form.type, (v) => { if (v === 'dine_in' && tableNumber.value) form.table_number = tableNumber.value; });
+for (const k of ['customer_name', 'customer_phone']) watch(() => form[k], () => delete errors[k]);
 
 let off;
 onMounted(async () => {
@@ -487,9 +503,16 @@ onMounted(async () => {
   await load();
   document.fonts?.ready.then(movePill);
   await resolveTable();
-  off = realtime.on('menu:updated', load); // админдин өзгөртүүсү дароо көрүнөт
+  checkLastOrder();
+  const offs = [
+    realtime.on('menu:updated', load), // админдин өзгөртүүсү жана сменанын ачылышы дароо көрүнөт
+    realtime.on('order:status', (d) => d.id === lastOrder.value?.id && checkLastOrder()),
+    realtime.on('sync', () => (load(), checkLastOrder())),
+  ];
+  if (lastOrder.value && realtime.subscribeOrder) offs.push(realtime.subscribeOrder(lastOrder.value.id));
+  off = () => offs.forEach((f) => f());
 });
-const clock = setInterval(() => (minuteNow.value = bishkekMinute()), 30_000);
+const clock = setInterval(() => (nowTs.value = Date.now()), 30_000);
 onUnmounted(() => {
   off?.();
   clearInterval(clock);
@@ -622,6 +645,7 @@ h2 + .round { margin-left: auto; }
 .ln { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.3; }
 .go { width: 100%; min-height: 56px; justify-content: space-between; padding: 0 1.2rem; font-size: 1.05rem; }
 .go + .btn { margin-top: 0.4rem; color: var(--muted); }
+.note { margin: 1rem 0 0; padding: 0.8rem 1rem; border-radius: 12px; background: var(--saffron-soft); color: var(--ink); }
 form .field { margin-top: 1rem; }
 form .field > span, form legend { font-size: 0.95rem; font-weight: 700; color: var(--ink); }
 form input:not([type='radio']), form textarea { scroll-margin-top: 4rem; min-height: 48px; border-color: #c4c8d6; }
@@ -637,8 +661,6 @@ form input:not([type='radio']), form textarea { scroll-margin-top: 4rem; min-hei
 .radio { display: flex; align-items: center; gap: 0.7rem; min-height: 50px; padding: 0 0.9rem; border: 1px solid #c4c8d6; border-radius: 10px; cursor: pointer; font-weight: 600; transition: border-color 0.2s, box-shadow 0.2s; }
 .radio:has(input:checked) { border-color: var(--night); box-shadow: inset 0 0 0 1px var(--night); }
 .radio input { accent-color: var(--brand); width: 20px; height: 20px; margin: 0; }
-.qrbox { display: flex; gap: 1rem; align-items: center; background: var(--bg); border-radius: 12px; padding: 0.8rem; margin-top: 0.6rem; }
-.qrbox img { width: 140px; height: 140px; border-radius: 8px; background: #fff; }
 form .go { margin-top: 1.3rem; }
 /* ---- Футер: үстү шырдактын жээги, анан кардарга керектүүсү — ачыкпы, кантип чалат, кайда барат ---- */
 .site-foot { background: var(--night); color: #c9cce0; margin-top: 3.5rem; padding-bottom: calc(1.2rem + env(safe-area-inset-bottom)); }

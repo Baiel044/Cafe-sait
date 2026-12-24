@@ -25,7 +25,12 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm test
+      # og:image үчүн сайттын толук дареги керек (өз домени болсо, ошонусу келет)
+      - id: pages
+        uses: actions/configure-pages@v5
       - run: npm run build
+        env:
+          SITE_URL: ${{ steps.pages.outputs.base_url }}
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist

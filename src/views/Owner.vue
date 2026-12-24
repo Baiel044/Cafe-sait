@@ -152,7 +152,7 @@ import StaffBar from '../components/StaffBar.vue';
 import ChartBox from '../components/owner/ChartBox.vue';
 
 const methodIcon = { cash: '💵', card: '💳', qr: '📱' };
-const statuses = ['accepted', 'cooking', 'ready', 'served', 'paid', 'cancelled', 'refunded'];
+const statuses = ['pending', 'accepted', 'cooking', 'ready', 'served', 'paid', 'cancelled', 'refunded'];
 const PALETTE = ['#c62b32', '#f2b035', '#1c2038', '#1f7a55', '#5b6bbf', '#e07a3c', '#7b84a8', '#9a6200'];
 
 const tab = ref('dashboard');

@@ -35,7 +35,7 @@
         <article v-for="it in list" :key="it.id" class="card irow" :class="{ arch: it.is_archived }">
           <div class="pic"><img v-if="it.image_url" :src="it.image_url" alt="" /><span v-else>{{ it.emoji }}</span></div>
           <div class="body">
-            <b>{{ it.name }}</b>
+            <b>{{ it.name }}</b> <span v-if="!it.name_ru" class="badge b-cancelled">RU: {{ t('ruMissing') }}</span><span v-else class="small muted">{{ it.name_ru }}</span>
             <div class="small muted">{{ it.weight }} · {{ it.description }}</div>
             <div class="num price">{{ formatSom(it.price) }}</div>
           </div>
@@ -75,14 +75,17 @@
       <form class="modal stack" @submit.prevent="saveItem">
         <h2>{{ itemForm.id ? t('edit') : t('addItem') }}</h2>
         <label class="field"><span>{{ t('name') }} *</span><input v-model="itemForm.name" type="text" required maxlength="80" /></label>
+        <label class="field"><span>{{ t('nameRu') }}</span><input v-model="itemForm.name_ru" type="text" maxlength="80" /></label>
         <label class="field"><span>{{ t('category') }}</span>
           <select v-model.number="itemForm.category_id"><option v-for="c in cats" :key="c.id" :value="c.id">{{ catName(c) }}</option></select>
         </label>
-        <div class="grid grid-2">
+        <div class="grid grid-3">
           <label class="field"><span>{{ t('price') }} (сом) *</span><input v-model.number="itemForm.price" type="number" min="0.01" step="0.01" required /></label>
-          <label class="field"><span>{{ t('weight') }}</span><input v-model="itemForm.weight" type="text" /></label>
+          <label class="field"><span>{{ t('weight') }}</span><input v-model="itemForm.weight" type="text" maxlength="30" /></label>
+          <label class="field"><span>{{ t('weightRu') }}</span><input v-model="itemForm.weight_ru" type="text" maxlength="30" :placeholder="itemForm.weight" /></label>
         </div>
         <label class="field"><span>{{ t('description') }}</span><textarea v-model="itemForm.description" maxlength="300"></textarea></label>
+        <label class="field"><span>{{ t('descriptionRu') }}</span><textarea v-model="itemForm.description_ru" maxlength="300"></textarea></label>
         <div class="field">
           <span>{{ t('image') }} (JPG/PNG/WebP ≤ 2 МБ)</span>
           <div class="row">
@@ -182,7 +185,7 @@ async function delCat() {
 function editItem(it) {
   itemForm.value = it
     ? { ...it }
-    : { id: null, category_id: sel.value, name: '', description: '', price: null, weight: '', image_url: null, emoji: '🍽️', is_available: true };
+    : { id: null, category_id: sel.value, name: '', name_ru: '', description: '', description_ru: '', price: null, weight: '', weight_ru: '', image_url: null, emoji: '🍽️', is_available: true };
 }
 async function onImage(e) {
   const f = e.target.files?.[0];
@@ -206,9 +209,12 @@ async function saveItem() {
     await api.saveMenuItem(f.id, {
       category_id: f.category_id,
       name: f.name,
+      name_ru: f.name_ru,
       description: f.description,
+      description_ru: f.description_ru,
       price: Number(f.price),
       weight: f.weight,
+      weight_ru: f.weight_ru,
       image_url: f.image_url,
       emoji: f.emoji || '🍽️',
       is_available: f.is_available,

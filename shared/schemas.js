@@ -11,20 +11,33 @@ export const orderItemSchema = z.object({
   quantity: z.number().int().min(1).max(99),
 });
 
+// Кардардын заказы. Стол номери жиберилсе да эске алынбайт, QR'дын токени гана
 export const customerOrderSchema = z
   .object({
     type: z.enum(['dine_in', 'takeaway']),
-    table_number: z.number().int().positive().nullable().optional(),
     table_token: z.string().max(64).nullable().optional(),
-    customer_name: z.string().trim().min(2, 'name').max(60),
-    customer_phone: phone,
+    customer_name: z.string().trim().max(60).optional().default(''),
+    customer_phone: z
+      .union([phone, z.literal('')])
+      .optional()
+      .default(''),
     comment: z.string().trim().max(300).optional().default(''),
     payment_method: z.enum(['cash', 'card', 'qr']),
     items: z.array(orderItemSchema).min(1).max(50),
   })
-  .refine((o) => o.type !== 'dine_in' || o.table_number || o.table_token, {
+  // «Кафеде» — столдун QR'ы менен гана: номерин үйдөн жазып заказ берүүгө болбойт
+  .refine((o) => o.type !== 'dine_in' || o.table_token, {
     message: 'table',
-    path: ['table_number'],
+    path: ['table_token'],
+  })
+  // Аты жана телефону «Алып кетүү» үчүн гана керек: кассир чалып ырастайт
+  .refine((o) => o.type === 'dine_in' || o.customer_name.length >= 2, {
+    message: 'name',
+    path: ['customer_name'],
+  })
+  .refine((o) => o.type === 'dine_in' || o.customer_phone, {
+    message: 'phone',
+    path: ['customer_phone'],
   });
 
 // Кассир түзгөн заказда кардардын аты/телефону милдеттүү эмес
@@ -52,6 +65,9 @@ export const paySchema = z.object({
 });
 
 export const reasonSchema = z.object({ reason: z.string().trim().min(3, 'reason').max(300) });
+export const pinSchema = z.string().regex(/^\d{4,8}$/, 'pin');
+// pin — даяр же берилген заказды кассир жокко чыгарса, админдин PIN'и
+export const cancelSchema = reasonSchema.extend({ pin: z.string().max(20).optional() });
 
 export const loginSchema = z.object({
   login: z.string().trim().min(1).max(40),
@@ -67,9 +83,12 @@ export const categorySchema = z.object({
 export const menuItemSchema = z.object({
   category_id: z.number().int().positive(),
   name: z.string().trim().min(1).max(80),
+  name_ru: z.string().trim().max(80).optional().default(''),
   description: z.string().trim().max(300).optional().default(''),
+  description_ru: z.string().trim().max(300).optional().default(''),
   price: z.number().positive().max(1_000_000),
   weight: z.string().trim().max(30).optional().default(''),
+  weight_ru: z.string().trim().max(30).optional().default(''),
   image_url: z.string().max(3_000_000).nullable().optional(), // серверде imageRefSchema менен да текшерилет
   emoji: z.string().max(8).optional().default('🍽️'),
   is_available: z.boolean().optional().default(true),
@@ -92,12 +111,12 @@ export const shiftCloseSchema = z.object({
   closing_cash: z.number().nonnegative().max(10_000_000),
 });
 
-// Сүрөт: серверге жүктөлгөн файл (/uploads/...), https шилтеме же (демодо) data:image
+// Сүрөт: серверге жүктөлгөн файл (/uploads/...), сайттын өз сүрөтү (dishes/...), https шилтеме же (демодо) data:image
 const imageRef = z
   .string()
   .max(3_000_000)
   .regex(
-    /^(\/uploads\/[\w.-]+|https:\/\/\S+|data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+)$/,
+    /^(\/uploads\/[\w.-]+|dishes\/[\w.-]+|https:\/\/\S+|data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+)$/,
     'image',
   );
 
@@ -122,11 +141,14 @@ export const itemFlagsSchema = z.object({
   is_archived: z.boolean().optional(),
 });
 export const reorderSchema = z.object({ ids: z.array(z.number().int().positive()).max(200) });
-export const statusSchema = z.object({ status: z.enum(['cooking', 'ready', 'served']) });
+export const statusSchema = z.object({
+  status: z.enum(['accepted', 'cooking', 'ready', 'served']),
+});
 export const userPatchSchema = z.object({
   name: z.string().trim().min(2).max(60).optional(),
   role: z.enum(['cashier', 'cook', 'admin', 'owner']).optional(),
   is_active: z.boolean().optional(),
   password: z.string().min(6).max(100).optional(),
+  pin: pinSchema.nullable().optional(), // null — PIN'ди өчүрүү
 });
 export const imageRefSchema = imageRef;

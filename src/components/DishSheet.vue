@@ -1,17 +1,17 @@
 <template>
   <div class="modal-bg" :class="{ still: morphing }" @click.self="$emit('close')">
-    <div class="modal dish" role="dialog" aria-modal="true" :aria-label="item.name">
+    <div class="modal dish" role="dialog" aria-modal="true" :aria-label="loc(item)">
       <div class="photo" :class="tone" :style="morphing ? { viewTransitionName: 'dish' } : null">
-        <img v-if="item.image_url" :src="item.image_url" :alt="item.name" decoding="sync" />
+        <img v-if="item.image_url" :src="item.image_url" :alt="loc(item)" decoding="sync" />
         <span v-else class="emoji" aria-hidden="true">{{ item.emoji }}</span>
       </div>
       <button ref="closeBtn" type="button" class="close" :aria-label="t('close')" @click="$emit('close')">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg>
       </button>
       <div class="info">
-        <h2>{{ item.name }}</h2>
-        <p v-if="item.description" class="desc">{{ item.description }}</p>
-        <p class="cost"><span class="price num">{{ formatSom(item.price) }}</span><span v-if="item.weight" class="muted">{{ item.weight }}</span></p>
+        <h2>{{ loc(item) }}</h2>
+        <p v-if="item.description" class="desc">{{ loc(item, 'description') }}</p>
+        <p class="cost"><span class="price num">{{ formatSom(item.price) }}</span><span v-if="item.weight" class="muted">{{ loc(item, 'weight') }}</span></p>
       </div>
       <div class="act">
         <template v-if="canOrder">
@@ -22,7 +22,7 @@
           </div>
           <button type="button" class="btn btn-primary add" @click="$emit('add', n)"><span>{{ t('add') }}</span><span class="price num">{{ formatSom(mul(item.price, n)) }}</span></button>
         </template>
-        <p v-else class="off">{{ item.is_available ? t('notAccepting') : t('unavailableNow') }}</p>
+        <p v-else class="off">{{ item.is_available ? blockedText || t('notAccepting') : t('unavailableNow') }}</p>
       </div>
     </div>
   </div>
@@ -30,12 +30,13 @@
 
 <script setup>
 import { ref, onMounted, onUnmounted } from 'vue';
-import { t } from '../i18n.js';
+import { t, loc } from '../i18n.js';
 import { formatSom, mul } from '../utils/money.js';
 
 defineProps({
   item: { type: Object, required: true },
   tone: { type: String, default: '' },
+  blockedText: { type: String, default: '' }, // эмне үчүн заказ алынбай жатат
   canOrder: { type: Boolean, default: true },
   morphing: { type: Boolean, default: false }, // сүрөт карточкадан чоңоюп жатат
 });

@@ -55,8 +55,8 @@ export function staffRoutes({ bus, config }) {
     '/orders/:id/cancel',
     requireRole('cashier', 'admin'),
     ah(async (req, res) => {
-      const { reason } = parse(S.reasonSchema, req.body);
-      send(res, await orders.cancelOrder(req.user, req.params.id, reason, bus));
+      const body = parse(S.cancelSchema, req.body);
+      send(res, await orders.cancelOrder(req.user, req.params.id, body, bus));
     }),
   );
 
@@ -108,7 +108,9 @@ export function staffRoutes({ bus, config }) {
     requireRole('cashier'),
     ah(async (req, res) => {
       const { opening_cash } = parse(S.shiftOpenSchema, req.body);
-      send(res, await shifts.openShift(req.user, opening_cash), 201);
+      const s = await shifts.openShift(req.user, opening_cash);
+      bus.emit('menu:updated', {}); // кардар сайты заказды ачат
+      send(res, s, 201);
     }),
   );
 
@@ -117,7 +119,9 @@ export function staffRoutes({ bus, config }) {
     requireRole('cashier'),
     ah(async (req, res) => {
       const { closing_cash } = parse(S.shiftCloseSchema, req.body);
-      send(res, await shifts.closeShift(req.user, closing_cash));
+      const s = await shifts.closeShift(req.user, closing_cash);
+      bus.emit('menu:updated', {});
+      send(res, s);
     }),
   );
 

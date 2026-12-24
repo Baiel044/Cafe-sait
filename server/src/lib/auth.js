@@ -9,6 +9,7 @@ export const publicUser = (u) => ({
   login: u.login,
   role: u.role,
   is_active: u.is_active,
+  has_pin: !!u.pin_hash,
   created_at: u.created_at,
 });
 

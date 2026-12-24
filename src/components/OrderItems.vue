@@ -2,13 +2,14 @@
   <ul class="oi">
     <li v-for="(i, k) in items" :key="k">
       <span class="q num">{{ i.quantity }}×</span>
-      <span class="n">{{ i.item_name }}</span>
+      <span class="n">{{ loc(i, 'item_name') }}</span>
       <span v-if="showPrice" class="p num">{{ formatSom(i.line_total, false) }}</span>
     </li>
   </ul>
 </template>
 
 <script setup>
+import { loc } from '../i18n.js';
 import { formatSom } from '../utils/money.js';
 defineProps({ items: { type: Array, required: true }, showPrice: { type: Boolean, default: true } });
 </script>

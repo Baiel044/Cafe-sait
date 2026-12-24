@@ -2,6 +2,9 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import { LocalServer } from '../src/api/local/server.js';
 import { createDbStore, memoryStorage } from '../src/api/local/storage.js';
 import { periodRange, dayKey } from '../src/utils/time.js';
+import { isOpenAt, parseHours } from '../shared/hours.js';
+import { matcher } from '../src/utils/search.js';
+import menu from '../src/data/menu.json';
 import { mul, sum, formatSom } from '../src/utils/money.js';
 
 function bus() {
@@ -11,11 +14,12 @@ function bus() {
 
 // 2026-12-15 12:00 Бишкек убактысы = 06:00 UTC
 let now = Date.UTC(2026, 11, 15, 6, 0, 0);
-let srv, b, tok;
+let srv, b, tok, tableToken;
 
 const login = async (l) => (await srv.login({ login: l, password: l + '123' })).token;
 const order = (extra = {}) => ({
-  type: 'takeaway',
+  type: 'dine_in',
+  table_token: tableToken,
   customer_name: 'Асан',
   customer_phone: '+996 555 123 456',
   payment_method: 'cash',
@@ -48,6 +52,11 @@ beforeEach(async () => {
     cashier: await login('cashier'),
     cook: await login('cook'),
   };
+  tableToken = (await srv.adminData(tok.admin)).tables[2].qr_token;
+  // Кардар заказ бере алышы үчүн башка кассирдин сменасы ачык
+  await srv.createUser(tok.admin, { name: 'Экинчи', login: 'cashier2', password: 'cashier2123', role: 'cashier' });
+  tok.cashier2 = await login('cashier2');
+  await srv.openShift(tok.cashier2, { opening_cash: 0 });
 });
 
 describe('money', () => {
@@ -86,10 +95,10 @@ describe('заказдын жолу', () => {
     expect(b.events.map((e) => e[0])).toContain('order:new');
   });
 
-  it('аты жана телефону милдеттүү, «Кафеде» үчүн стол керек', async () => {
-    await expect(srv.createOrder(order({ customer_name: '' }))).rejects.toMatchObject({ status: 400 });
-    await expect(srv.createOrder(order({ type: 'dine_in' }))).rejects.toMatchObject({ status: 400 });
-    const o = await srv.createOrder(order({ type: 'dine_in', table_number: 3 }));
+  it('«Алып кетүүгө» аты жана телефону милдеттүү, «Кафеде» — столдун QR’ы менен гана', async () => {
+    await expect(srv.createOrder(order({ type: 'takeaway', customer_name: '' }))).rejects.toMatchObject({ status: 400 });
+    await expect(srv.createOrder(order({ table_token: null, table_number: 3 }))).rejects.toMatchObject({ status: 400 });
+    const o = await srv.createOrder(order({ customer_name: '', customer_phone: '' }));
     expect(o.table_number).toBe(3);
   });
 
@@ -102,12 +111,9 @@ describe('заказдын жолу', () => {
     expect(kitchen[0].items[0].unit_price).toBeUndefined();
 
     await srv.openShift(tok.cashier, { opening_cash: 500 });
-    // берилгенге чейин төлөөгө болбойт
-    await expect(srv.payOrder(tok.cashier, o.id, { method: 'card' })).rejects.toMatchObject({ code: 'order_not_payable' });
     await srv.setOrderStatus(tok.cook, o.id, 'cooking');
     await srv.setOrderStatus(tok.cook, o.id, 'ready');
     await expect(srv.setOrderStatus(tok.cook, o.id, 'served')).rejects.toMatchObject({ status: 409 });
-    await expect(srv.payOrder(tok.cashier, o.id, { method: 'card' })).rejects.toMatchObject({ code: 'order_not_payable' });
     await srv.setOrderStatus(tok.cashier, o.id, 'served');
     expect((await srv.getOrderStatus(o.id)).status).toBe('served');
 
@@ -133,7 +139,7 @@ describe('заказдын жолу', () => {
     await srv.cancelOrder(tok.cashier, o.id, { reason: 'Кардар келген жок' });
     expect((await srv.getOrderStatus(o.id)).status).toBe('cancelled');
     const log = await srv.auditLog(tok.admin);
-    expect(log[0].action).toBe('order_cancel');
+    expect(log.some((l) => l.action === 'order_cancel')).toBe(true);
   });
 
   it('кайтарууну кассир жасай албайт, админ/ээси жасайт', async () => {
@@ -216,7 +222,7 @@ describe('смена жана отчеттор', () => {
     expect(m.current.orders).toBeGreaterThan(50);
     expect(m.previous.turnover).toBeGreaterThan(0);
     const shifts = await srv.listShifts(tok.owner);
-    expect(shifts.every((s) => s.z_report.difference === 0)).toBe(true);
+    expect(shifts.filter((s) => s.closed_at).every((s) => s.z_report.difference === 0)).toBe(true);
   });
 });
 
@@ -247,12 +253,118 @@ describe('браузердеги эски демо базаны жаңыртуу
   it('v2 → v3: сүрөтү жок тамактарга сүрөт, админдики сакталат', async () => {
     const { createInitialDb, migrateDb } = await import('../src/api/local/seed.js');
     const db = await createInitialDb(now);
-    expect(db.menu_items.every((i) => i.image_url?.startsWith('https://'))).toBe(true);
+    expect(db.menu_items.every((i) => !i.image_url?.includes('wikimedia'))).toBe(true);
     db.version = 2;
     for (const i of db.menu_items) i.image_url = null;
     db.menu_items[0].image_url = 'data:image/webp;base64,AAAA';
     expect(migrateDb(db)).toBe(true);
     expect(db.menu_items[0].image_url).toBe('data:image/webp;base64,AAAA');
-    expect(db.menu_items.slice(1).every((i) => i.image_url)).toBe(true);
+    expect(db.menu_items[2].image_url).toMatch(/^dishes\//);
+  });
+
+  it('эски базада админге демо PIN коюлат', async () => {
+    const { createInitialDb } = await import('../src/api/local/seed.js');
+    const db = await createInitialDb(now);
+    db.version = 3;
+    for (const u of db.users) delete u.pin_hash;
+    const store = createDbStore(memoryStorage());
+    store.save(db);
+    const old = new LocalServer({ store, bus: bus(), now: () => now });
+    await old.ready;
+    expect(store.load().users.filter((u) => u.pin_hash).map((u) => u.login)).toEqual(['admin']);
+  });
+
+  it('v3 → v4: орусчасы кошулат, админ өзгөрткөн сүрөттөмө которулбайт', async () => {
+    const { createInitialDb, migrateDb } = await import('../src/api/local/seed.js');
+    const db = await createInitialDb(now);
+    db.version = 3;
+    for (const i of db.menu_items) {
+      delete i.name_ru;
+      delete i.description_ru;
+      delete i.weight_ru;
+      i.image_url = 'https://thumb.wikimedia.org/x.jpg';
+    }
+    db.menu_items[1].description = 'Өзгөргөн';
+    migrateDb(db);
+    expect(db.menu_items[2]).toMatchObject({ name_ru: 'Манты', weight_ru: '5 шт.' });
+    expect(db.menu_items[1]).toMatchObject({ name_ru: 'Плов', description_ru: '' });
+    expect(db.menu_items.some((i) => i.image_url?.includes('wikimedia'))).toBe(false);
+  });
+});
+
+describe('заказ кабыл алуунун эрежелери', () => {
+  const away = (extra) => srv.createOrder(order({ type: 'takeaway', table_token: null, ...extra }));
+
+  it('түнкү 3төгү жана сменасыз заказ алынбайт', async () => {
+    now = Date.UTC(2026, 11, 14, 21, 0); // 15-декабрь 03:00 Бишкек
+    await expect(srv.createOrder(order())).rejects.toMatchObject({ code: 'cafe_closed' });
+    now = Date.UTC(2026, 11, 15, 6, 0);
+    await srv.closeShift(tok.cashier2, { closing_cash: 0 });
+    expect((await srv.getMenu()).cafe.shift_open).toBe(false);
+    await expect(srv.createOrder(order())).rejects.toMatchObject({ code: 'no_open_shift' });
+    await srv.openShift(tok.cashier, { opening_cash: 0 });
+    await expect(srv.createOrder(order())).resolves.toBeTruthy();
+  });
+
+  it('«Алып кетүүнү» кассир ырастамайынча кухня көрбөйт', async () => {
+    const o = await away();
+    expect(o.status).toBe('pending');
+    expect(await srv.listOrders(tok.cook)).toHaveLength(0);
+    await srv.setOrderStatus(tok.cashier, o.id, 'accepted');
+    expect(await srv.listOrders(tok.cook)).toHaveLength(1);
+  });
+
+  it('«Төлөдүм», алдын ала төлөм, берилгенде жабылат', async () => {
+    await srv.openShift(tok.cashier, { opening_cash: 0 });
+    const o = await away();
+    const c = await srv.claimPayment(o.id);
+    await srv.claimPayment(o.id);
+    expect(c.payment_claimed_at).toBe(now);
+    expect(b.events.filter((e) => e[0] === 'order:claim')).toHaveLength(1);
+    const r = await srv.payOrder(tok.cashier, o.id, { method: 'qr' });
+    expect(r.order.status).toBe('accepted');
+    await expect(srv.cancelOrder(tok.cashier, o.id, { reason: 'Ката заказ' })).rejects.toMatchObject({ code: 'only_unpaid_can_be_cancelled' });
+    await srv.setOrderStatus(tok.cook, o.id, 'ready');
+    expect((await srv.setOrderStatus(tok.cashier, o.id, 'served')).status).toBe('paid');
+  });
+
+  it('берилген заказды админдин PIN’и менен гана жокко чыгарууга болот', async () => {
+    const o = await srv.createOrder(order());
+    await cookAndServe(o.id);
+    const reason = 'Кардар кетип калды';
+    await expect(srv.cancelOrder(tok.cashier, o.id, { reason })).rejects.toMatchObject({ code: 'admin_pin_required' });
+    await expect(srv.cancelOrder(tok.cashier, o.id, { reason, pin: '9999' })).rejects.toMatchObject({ code: 'invalid_pin' });
+    await srv.cancelOrder(tok.cashier, o.id, { reason, pin: '1234' });
+    const log = await srv.auditLog(tok.admin);
+    expect(log.find((l) => l.action === 'order_cancel').new_value.approved_by).toBe('Админ');
+  });
+});
+
+describe('иш убактысы', () => {
+  const at = (h, m = 0) => Date.UTC(2026, 11, 15, h - 6, m); // Бишкек
+  it('чектери, түн ортосунан ашкан жана окулбаган убакыт', () => {
+    expect(isOpenAt('09:00 – 23:00', at(8, 59))).toBe(false);
+    expect(isOpenAt('09:00 – 23:00', at(9))).toBe(true);
+    expect(isOpenAt('09:00-23:00', at(23))).toBe(false);
+    expect(isOpenAt('18:00 – 02:00', at(25))).toBe(true);
+    expect(isOpenAt('18:00 – 02:00', at(26))).toBe(false);
+    expect(isOpenAt('00:00 – 24:00', at(3))).toBe(true);
+    expect(isOpenAt('Тегерек саат', at(3))).toBe(true);
+    // күндөр боюнча ар башка убакытты болжолдобойбуз
+    expect(parseHours('Дш–Жм 09:00–18:00, Иш 10:00–16:00')).toBe(null);
+  });
+});
+
+describe('издөө', () => {
+  const find = (q) => menu.items.filter(matcher(q)).map((i) => i.name);
+  it('курамынан, орусчасынан жана ө/ү/ң тамгасыз табат', () => {
+    expect(find('тоок')).toContain('Цезарь тоок менен');
+    expect(find('гош')).toContain('Гөш-кесме');
+    expect(find('уй эти')).toEqual(expect.arrayContaining(['Лагман', 'Самса (тандыр)']));
+    expect(find('уй эти')).not.toContain('Плов');
+    expect(find('курица')).toEqual(['Цезарь тоок менен']);
+    expect(find('ЧЕРНЫЙ чай')).toEqual(['Кара чай (чайнек)']);
+    expect(find('  ')).toHaveLength(menu.items.length);
+    expect(find('пицца')).toEqual([]);
   });
 });

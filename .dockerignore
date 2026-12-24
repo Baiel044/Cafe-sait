@@ -4,4 +4,5 @@ server/storage
 server/.env
 .env
 backups
+backup-config
 .git

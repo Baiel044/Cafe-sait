@@ -2,9 +2,10 @@
 // 1-этапта бул класстын ордуна Express + PostgreSQL келет, ал эми Vue коду өзгөрбөйт.
 import * as S from '../../../shared/schemas.js';
 import * as R from './reports.js';
-import { createInitialDb, migrateDb } from './seed.js';
+import { createInitialDb, migrateDb, DEMO_PIN } from './seed.js';
 import { hashPassword, verifyPassword, randomToken } from './hash.js';
 import { mul, sum, sub, round2 } from '../../utils/money.js';
+import { isOpenAt } from '../../../shared/hours.js';
 import { dayKey, periodRange, startOfDayTs, addDays, HOUR, DAY } from '../../utils/time.js';
 
 export class ApiError extends Error {
@@ -20,7 +21,7 @@ const TOKEN_TTL = 12 * HOUR; // JWT 12 саат
 const STAFF = ['cashier', 'cook', 'admin', 'owner'];
 // Заказдын жолу: кабыл алынды → даярдалууда → даяр → берилди → төлөндү (төлөм акырында)
 const ORDER_FLOW = ['accepted', 'cooking', 'ready', 'served', 'paid'];
-const UNPAID = ['accepted', 'cooking', 'ready', 'served'];
+const UNPAID = ['pending', 'accepted', 'cooking', 'ready', 'served'];
 
 function parse(schema, data) {
   const r = schema.safeParse(data);
@@ -44,7 +45,10 @@ export class LocalServer {
   async #init() {
     const db = this.store.load();
     if (!db) return this.store.save(await createInitialDb(this.now()));
-    if (migrateDb(db)) this.store.save(db);
+    if (!migrateDb(db)) return;
+    // Мурунку версиядан калган демодо админдин PIN'и жок
+    for (const u of db.users) if (u.role === 'admin' && !u.pin_hash) u.pin_hash = await hashPassword(DEMO_PIN);
+    this.store.save(db);
   }
 
   async reset() {
@@ -111,7 +115,7 @@ export class LocalServer {
   }
 
   #publicUser(u) {
-    return { id: u.id, name: u.name, login: u.login, role: u.role, is_active: u.is_active, created_at: u.created_at };
+    return { id: u.id, name: u.name, login: u.login, role: u.role, is_active: u.is_active, has_pin: !!u.pin_hash, created_at: u.created_at };
   }
 
   #order(db, id) {
@@ -142,7 +146,7 @@ export class LocalServer {
       created_at: o.created_at,
       paid_at: o.paid_at,
       updated_at: o.updated_at,
-      items: o.items.map((i) => ({ item_name: i.item_name, quantity: i.quantity, category_id: i.category_id })),
+      items: o.items.map((i) => ({ item_name: i.item_name, item_name_ru: i.item_name_ru, quantity: i.quantity, category_id: i.category_id })),
     };
   }
 
@@ -155,9 +159,11 @@ export class LocalServer {
       table_number: o.table_number,
       total_amount: o.total_amount,
       payment_method: o.payment_method,
+      paid_at: o.paid_at ?? null,
+      payment_claimed_at: o.payment_claimed_at ?? null,
       created_at: o.created_at,
       status_history: o.status_history,
-      items: o.items.map((i) => ({ item_name: i.item_name, quantity: i.quantity, line_total: i.line_total })),
+      items: o.items.map((i) => ({ item_name: i.item_name, item_name_ru: i.item_name_ru, quantity: i.quantity, line_total: i.line_total })),
     };
   }
 
@@ -204,6 +210,7 @@ export class LocalServer {
         phone: s.phone,
         logo: s.logo,
         accepting_orders: s.accepting_orders,
+        shift_open: db.shifts.some((x) => !x.closed_at),
         payment_qr_image: s.payment_qr_image,
         payment_qr_text: s.payment_qr_text,
       },
@@ -227,13 +234,20 @@ export class LocalServer {
     let staff = null;
     if (token) staff = this.#auth(this.#db(), token, ['cashier']);
     const data = parse(staff ? S.cashierOrderSchema : S.customerOrderSchema, body);
-    if (!staff) this.#rateLimit('order:' + data.customer_phone, 5, 10 * 60_000);
+    if (!staff) this.#rateLimit('order:' + (data.type === 'dine_in' ? data.table_token : data.customer_phone), 5, 10 * 60_000);
 
     const order = this.#tx((db) => {
-      if (!staff && !db.settings.accepting_orders) throw new ApiError(409, 'not_accepting_orders');
+      if (!staff) {
+        if (!db.settings.accepting_orders) throw new ApiError(409, 'not_accepting_orders');
+        if (!isOpenAt(db.settings.hours, this.now())) throw new ApiError(409, 'cafe_closed');
+      }
+      // Смена ачык болбосо заказды алып, акчасын ала турган киши жок
+      if (staff?.role === 'cashier') {
+        if (!this.#openShift(db, staff.id)) throw new ApiError(409, 'shift_not_open');
+      } else if (!db.shifts.some((s) => !s.closed_at)) throw new ApiError(409, staff ? 'shift_not_open' : 'no_open_shift');
       let tableNumber = null;
       if (data.type === 'dine_in') {
-        if (data.table_token) {
+        if (!staff) {
           const t = db.tables.find((x) => x.qr_token === data.table_token);
           if (!t) throw new ApiError(400, 'table_not_found');
           tableNumber = t.number;
@@ -255,12 +269,15 @@ export class LocalServer {
           id: lineId++,
           menu_item_id: mi.id,
           category_id: mi.category_id,
+          item_name_ru: mi.name_ru || '',
           item_name: mi.name, // аты жана баасы көчүрүлүп сакталат
           unit_price: mi.price,
           quantity,
           line_total: mul(mi.price, quantity),
         });
       }
+      // Сайттан «Алып кетүү»: кассир ырастамайынча кухняга кетпейт
+      const status = !staff && data.type === 'takeaway' ? 'pending' : 'accepted';
       const now = this.now();
       const dk = dayKey(now, db.settings.day_start_hour);
       if (db.seq.order_day !== dk) {
@@ -277,19 +294,19 @@ export class LocalServer {
         customer_phone: data.customer_phone || '',
         comment: data.comment || '',
         payment_method: data.payment_method,
-        status: 'accepted',
+        status,
         total_amount: sum(items.map((i) => i.line_total)),
         items,
         source: staff ? 'cashier' : 'site',
         created_by: staff?.id ?? null,
         created_at: now,
         updated_at: now,
-        status_history: [{ status: 'accepted', at: now }],
+        status_history: [{ status, at: now }],
       };
       db.orders.push(o);
       return o;
     });
-    this.bus.emit('order:new', { id: order.id, order_number: order.order_number });
+    this.bus.emit('order:new', { id: order.id, order_number: order.order_number, status: order.status });
     return this.#statusView(order);
   }
 
@@ -313,11 +330,33 @@ export class LocalServer {
     if (from) list = list.filter((o) => o.created_at >= from);
     if (to) list = list.filter((o) => o.created_at <= to);
     list = [...list].sort((a, b) => a.created_at - b.created_at);
-    if (user.role === 'cook') return list.map((o) => this.#kitchenView(o));
+    // Кассир ырастай элек заказ кухняга көрүнбөйт
+    if (user.role === 'cook') return list.filter((o) => o.status !== 'pending').map((o) => this.#kitchenView(o));
     return clone(list);
   }
 
-  /** POST /orders/:id/pay — төлөм жана чек */
+  /** POST /orders/:id/claim — кардар QR менен которгонун билдирет, кассир текшерип ырастайт */
+  async claimPayment(id) {
+    await this.ready;
+    let isNew = false;
+    const o = this.#tx((db) => {
+      const o = this.#order(db, id);
+      if (o.paid_at || !UNPAID.includes(o.status)) throw new ApiError(409, 'order_not_payable');
+      if (!o.payment_claimed_at) {
+        isNew = true;
+        o.payment_claimed_at = this.now();
+        o.payment_method = 'qr';
+      }
+      return clone(o);
+    });
+    if (isNew) this.bus.emit('order:claim', { id: o.id, order_number: o.order_number });
+    return this.#statusView(o);
+  }
+
+  /**
+   * POST /orders/:id/pay — төлөм жана чек. Берилген заказ жабылат; алдын ала төлөнгөнү кухнядагы
+   * жолун улантып, берилгенде өзү жабылат; ырасталбаганы төлөм менен кошо ырасталат.
+   */
   async payOrder(token, id, body) {
     await this.ready;
     const { method, received_amount } = parse(S.paySchema, body);
@@ -326,7 +365,7 @@ export class LocalServer {
       const shift = this.#openShift(db, user.id);
       if (!shift) throw new ApiError(409, 'shift_not_open');
       const o = this.#order(db, id);
-      if (o.status !== 'served') throw new ApiError(409, 'order_not_payable');
+      if (o.paid_at || !UNPAID.includes(o.status)) throw new ApiError(409, 'order_not_payable');
       let received = o.total_amount;
       let change = 0;
       if (method === 'cash') {
@@ -358,7 +397,9 @@ export class LocalServer {
       o.payment_method = method;
       o.paid_at = now;
       o.receipt_number = receipt.receipt_number;
-      this.#setStatus(o, 'paid');
+      const next = { served: 'paid', pending: 'accepted' }[o.status];
+      if (next) this.#setStatus(o, next);
+      else o.updated_at = now;
       return { order: clone(o), payment, receipt };
     });
     this.bus.emit('order:paid', { id: res.order.id, order_number: res.order.order_number });
@@ -366,20 +407,51 @@ export class LocalServer {
     return res;
   }
 
-  /** POST /orders/:id/cancel — төлөнө элек заказ, себеби милдеттүү */
+  /** Админдин же ээсинин PIN'и. Бир кассир 10 мүнөттө 5 жолу гана жаңылыша алат */
+  async #approverByPin(user, order, pin) {
+    if (!pin) throw new ApiError(403, 'admin_pin_required');
+    this.#rateLimit('pin:' + user.id, 5, 10 * 60_000);
+    for (const a of this.#db().users) {
+      if (!['admin', 'owner'].includes(a.role) || !a.is_active || !a.pin_hash) continue;
+      if (await verifyPassword(pin, a.pin_hash)) {
+        this.rate.delete('pin:' + user.id);
+        return a;
+      }
+    }
+    this.#tx((db) => this.#audit(db, user, 'pin_failed', 'order', order.order_number));
+    throw new ApiError(403, 'invalid_pin');
+  }
+
+  /**
+   * POST /orders/:id/cancel — төлөнө элек заказ, себеби милдеттүү.
+   * Тамак даяр же берилген болсо, кассирге админдин PIN'и керек.
+   */
   async cancelOrder(token, id, body) {
     await this.ready;
-    const { reason } = parse(S.reasonSchema, body);
-    const o = this.#tx((db) => {
+    const { reason, pin } = parse(S.cancelSchema, body);
+    const check = (db) => {
       const user = this.#auth(db, token, ['cashier', 'admin']);
       const o = this.#order(db, id);
-      if (!UNPAID.includes(o.status)) throw new ApiError(409, 'only_unpaid_can_be_cancelled');
+      if (o.paid_at || !UNPAID.includes(o.status)) throw new ApiError(409, 'only_unpaid_can_be_cancelled');
+      return { user, o, needsPin: user.role === 'cashier' && ['ready', 'served'].includes(o.status) };
+    };
+    const cur = check(this.#db());
+    const approver = cur.needsPin ? await this.#approverByPin(cur.user, cur.o, pin) : null;
+    const o = this.#tx((db) => {
+      const { user, o, needsPin } = check(db);
+      if (needsPin && !approver) throw new ApiError(403, 'admin_pin_required');
+      const status = o.status;
       o.cancel_reason = reason;
       o.cancelled_by = user.id;
       o.cancelled_at = this.now();
       o.cancel_shift_id = this.#openShift(db, user.id)?.id ?? null;
       this.#setStatus(o, 'cancelled');
-      this.#audit(db, user, 'order_cancel', 'order', o.order_number, null, { reason, amount: o.total_amount });
+      this.#audit(db, user, 'order_cancel', 'order', o.order_number, null, {
+        reason,
+        amount: o.total_amount,
+        status,
+        ...(approver && { approved_by: approver.name }),
+      });
       return clone(o);
     });
     this.#emitStatus(o);
@@ -393,8 +465,9 @@ export class LocalServer {
     const o = this.#tx((db) => {
       const user = this.#auth(db, token, ['admin']);
       const o = this.#order(db, id);
-      if (o.status !== 'paid') throw new ApiError(409, 'order_not_refundable');
       const payment = db.payments.find((p) => p.order_id === o.id);
+      // Алдын ала төлөнгөн, бирок бериле элек заказдын акчасы да кайтарылат
+      if (!payment || ![...UNPAID, 'paid'].includes(o.status)) throw new ApiError(409, 'order_not_refundable');
       const openShift = db.shifts.filter((s) => !s.closed_at).sort((a, b) => b.opened_at - a.opened_at)[0];
       db.refunds.push({
         id: this.#nextId(db, 'refunds'),
@@ -424,11 +497,13 @@ export class LocalServer {
       const o = this.#order(db, id);
       const allowed = {
         cook: { accepted: ['cooking', 'ready'], cooking: ['ready'] },
-        cashier: { ready: ['served'] },
+        cashier: { pending: ['accepted'], ready: ['served'] },
       };
       const roleRules = user.role === 'owner' ? { ...allowed.cook, ...allowed.cashier } : allowed[user.role];
       if (!roleRules?.[o.status]?.includes(status)) throw new ApiError(409, 'invalid_status_transition');
       this.#setStatus(o, status);
+      // Алдын ала төлөнгөн заказ берилгенде жабылат
+      if (status === 'served' && o.paid_at) this.#setStatus(o, 'paid');
       return user.role === 'cook' ? this.#kitchenView(o) : clone(o);
     });
     this.#emitStatus(o);
@@ -469,7 +544,7 @@ export class LocalServer {
   async openShift(token, body) {
     await this.ready;
     const { opening_cash } = parse(S.shiftOpenSchema, body);
-    return this.#tx((db) => {
+    const res = this.#tx((db) => {
       const user = this.#auth(db, token, ['cashier']);
       if (this.#openShift(db, user.id)) throw new ApiError(409, 'shift_already_open');
       const shift = {
@@ -488,13 +563,15 @@ export class LocalServer {
       this.#audit(db, user, 'shift_open', 'shift', shift.id, null, { opening_cash });
       return { ...clone(shift), totals: R.shiftTotals(db, shift) };
     });
+    this.#menuChanged(); // кардар сайты заказды ачат
+    return res;
   }
 
   /** POST /shifts/close — Z-отчет */
   async closeShift(token, body) {
     await this.ready;
     const { closing_cash } = parse(S.shiftCloseSchema, body);
-    return this.#tx((db) => {
+    const res = this.#tx((db) => {
       const user = this.#auth(db, token, ['cashier']);
       const shift = this.#openShift(db, user.id);
       if (!shift) throw new ApiError(409, 'shift_not_open');
@@ -508,6 +585,8 @@ export class LocalServer {
       this.#audit(db, user, 'shift_close', 'shift', shift.id, null, { closing_cash, expected: t.expected_cash });
       return clone(shift);
     });
+    this.#menuChanged();
+    return res;
   }
 
   async listShifts(token) {
@@ -707,11 +786,13 @@ export class LocalServer {
   async updateUser(token, id, patch) {
     await this.ready;
     const newHash = patch.password ? await hashPassword(parse(S.userSchema.shape.password, patch.password)) : null;
+    const newPin = patch.pin ? await hashPassword(parse(S.pinSchema, patch.pin)) : null;
     return this.#tx((db) => {
       const user = this.#auth(db, token, ['admin']);
       const u = db.users.find((x) => x.id === id);
       if (!u) throw new ApiError(404, 'not_found');
       if ((u.role === 'owner' || patch.role === 'owner') && user.role !== 'owner') throw new ApiError(403, 'forbidden');
+      if (patch.pin && !['admin', 'owner'].includes(patch.role || u.role)) throw new ApiError(400, 'pin_role');
       if (u.id === user.id && patch.is_active === false) throw new ApiError(409, 'cannot_block_self');
       if (patch.role && S.userSchema.shape.role.safeParse(patch.role).success && patch.role !== u.role) {
         this.#audit(db, user, 'user_role', 'user', u.login, u.role, patch.role);
@@ -725,6 +806,10 @@ export class LocalServer {
       if (newHash) {
         u.password_hash = newHash;
         this.#audit(db, user, 'user_password', 'user', u.login);
+      }
+      if (patch.pin !== undefined) {
+        u.pin_hash = newPin;
+        this.#audit(db, user, 'user_pin', 'user', u.login);
       }
       return this.#publicUser(u);
     });
@@ -950,4 +1035,4 @@ export class LocalServer {
 }
 
 export { DAY };
-export const ORDER_STATUSES = [...ORDER_FLOW, 'cancelled', 'refunded'];
+export const ORDER_STATUSES = ['pending', ...ORDER_FLOW, 'cancelled', 'refunded'];

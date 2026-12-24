@@ -27,24 +27,36 @@ services:
       CORS_ORIGIN: ${PUBLIC_URL:-http://localhost}
       TRUST_PROXY: 1
       ENABLE_DEMO: 'false'
+      # Биринчи иштетүүдө гана колдонулат, кийин админ панелден өзгөрөт
+      CAFE_NAME: ${CAFE_NAME:-}
+      CAFE_ADDRESS: ${CAFE_ADDRESS:-}
+      CAFE_PHONE: ${CAFE_PHONE:-}
+      CAFE_HOURS: ${CAFE_HOURS:-}
       SEED_OWNER_PASSWORD: ${SEED_OWNER_PASSWORD:-}
       SEED_ADMIN_PASSWORD: ${SEED_ADMIN_PASSWORD:-}
+      SEED_ADMIN_PIN: ${SEED_ADMIN_PIN:-}
       SEED_CASHIER_PASSWORD: ${SEED_CASHIER_PASSWORD:-}
       SEED_COOK_PASSWORD: ${SEED_COOK_PASSWORD:-}
     volumes:
       - storage:/app/server/storage
 
   web:
-    build: { context: ., dockerfile: deploy/Dockerfile.web }
+    build:
+      context: .
+      dockerfile: deploy/Dockerfile.web
+      args:
+        CAFE_NAME: ${CAFE_NAME:-}
+        SITE_URL: ${PUBLIC_URL:-}
     restart: unless-stopped
     depends_on: [server]
     ports:
       - '${HTTP_PORT:-80}:80'
 
-  # Күн сайын 03:30да резервдик көчүрмө (./backups), 14 күн сакталат.
+  # Күн сайын 03:30да резервдик көчүрмө (./backups, 14 күн) жана BACKUP_REMOTE берилсе — башка жерге да
+  # (Google Drive, S3, башка сервер…). Орнотуу: README, «Резервди башка жерге жөнөтүү».
   # Кол менен: docker compose exec backup sh /backup.sh
   backup:
-    image: postgres:16-alpine
+    build: { context: ./deploy, dockerfile: Dockerfile.backup }
     restart: unless-stopped
     depends_on: [db]
     environment:
@@ -52,8 +64,14 @@ services:
       PGHOST: db
       TZ: Asia/Bishkek
       BACKUP_AT: ${BACKUP_AT:-03:30}
+      BACKUP_REMOTE: ${BACKUP_REMOTE:-}
+      REMOTE_KEEP_DAYS: ${REMOTE_KEEP_DAYS:-60}
+      STORAGE_DIR: /storage
+      RCLONE_CONFIG: /config/rclone.conf
     volumes:
       - ./backups:/backups
+      - ./backup-config:/config
+      - storage:/storage:ro
       - ./deploy/backup.sh:/backup.sh:ro
       - ./deploy/backup-loop.sh:/backup-loop.sh:ro
     entrypoint: ['sh', '/backup-loop.sh']

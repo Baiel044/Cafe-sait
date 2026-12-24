@@ -19,7 +19,7 @@
         <div class="timer num">⏱ {{ formatDuration(now - o.created_at) }}</div>
         <span class="badge" :class="o.status === 'accepted' ? 'b-accepted' : 'b-cooking'">{{ o.status === 'accepted' ? t('st_new') : t('st_cooking') }}</span>
         <ul class="items">
-          <li v-for="(i, k) in o.items" :key="k"><b class="num">{{ i.quantity }}×</b> {{ i.item_name }}</li>
+          <li v-for="(i, k) in o.items" :key="k"><b class="num">{{ i.quantity }}×</b> {{ loc(i, 'item_name') }}</li>
         </ul>
         <p v-if="o.comment" class="comment">💬 {{ o.comment }}</p>
         <div class="actions">
@@ -34,7 +34,7 @@
 <script setup>
 import { ref, reactive, onMounted, onUnmounted } from 'vue';
 import { api, realtime } from '../api/index.js';
-import { t } from '../i18n.js';
+import { t, loc } from '../i18n.js';
 import { formatTime, formatDuration } from '../utils/time.js';
 import { beep, unlockSound } from '../utils/sound.js';
 import { toastError } from '../utils/toast.js';
@@ -73,6 +73,13 @@ function enableSound() {
   beep(1);
 }
 
+function arrived(id) {
+  load();
+  beep(2);
+  fresh.add(id);
+  setTimeout(() => fresh.delete(id), 10000);
+}
+
 const offs = [];
 let timer;
 onMounted(async () => {
@@ -85,13 +92,12 @@ onMounted(async () => {
   }
   timer = setInterval(() => (now.value = Date.now()), 1000);
   offs.push(
-    realtime.on('order:new', (d) => {
-      load();
-      beep(2);
-      fresh.add(d.id);
-      setTimeout(() => fresh.delete(d.id), 10000);
+    realtime.on('order:new', (d) => d.status !== 'pending' && arrived(d.id)),
+    // Кассир «Алып кетүүнү» ырастаганда заказ кухняга ушул жол менен келет
+    realtime.on('order:status', (d) => {
+      if (d.status === 'accepted' && !orders.value.some((o) => o.id === d.id)) arrived(d.id);
+      else load();
     }),
-    realtime.on('order:status', load),
     realtime.on('sync', load),
     realtime.on('menu:updated', async () => {
       try {
