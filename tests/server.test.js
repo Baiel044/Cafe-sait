@@ -4,6 +4,7 @@ import { createDbStore, memoryStorage } from '../src/api/local/storage.js';
 import { periodRange, dayKey } from '../src/utils/time.js';
 import { isOpenAt, parseHours } from '../shared/hours.js';
 import { portionWeight } from '../shared/portions.js';
+import { reportDay, dailyText } from '../shared/telegram.js';
 import { matcher } from '../src/utils/search.js';
 import menu from '../src/data/menu.json';
 import { mul, sum, formatSom } from '../src/utils/money.js';
@@ -393,5 +394,31 @@ describe('порциялар', () => {
   it('салмагы порцияга жараша', () => {
     expect(portionWeight('400 г', 0.5)).toBe('200 г');
     expect(portionWeight('5 даана', 0.5)).toBe('');
+  });
+});
+
+describe('чакыруу жана Telegram тексти', () => {
+  it('стол чакырат, кайталанбайт, касса жабат, 2 сааттан кийин эскирет', async () => {
+    const call = (kind) => srv.createCall({ table_token: tableToken, kind });
+    const a = await call('waiter');
+    expect((await call('waiter')).id).toBe(a.id);
+    await call('bill');
+    expect(b.events.filter((e) => e[0] === 'table:call')).toHaveLength(2);
+    await expect(srv.listCalls(tok.cook)).rejects.toMatchObject({ status: 403 });
+    expect((await srv.listCalls(tok.cashier)).map((c) => c.table_number)).toEqual([3, 3]);
+    await srv.finishCall(tok.cashier, a.id);
+    expect((await srv.tableCalls(tableToken)).map((c) => c.kind)).toEqual(['bill']);
+    now += 3 * 3600_000;
+    expect(await srv.tableCalls(tableToken)).toEqual([]);
+    await expect(srv.createCall({ table_token: 'жалган', kind: 'bill' })).rejects.toMatchObject({ status: 404 });
+  });
+  it('отчеттун күнү: кечинде бүгүнкү, эртең менен кечээки', () => {
+    expect(reportDay(Date.UTC(2026, 11, 15, 17, 30))).toBe('2026-12-15'); // 23:30
+    expect(reportDay(Date.UTC(2026, 11, 16, 3, 0))).toBe('2026-12-15'); // 09:00
+    expect(reportDay(Date.UTC(2026, 11, 15, 20, 0), 6)).toBe('2026-12-15'); // 02:00, күн 06:00дө башталат
+  });
+  it('заказсыз күн', async () => {
+    const rep = await srv.reportRange(tok.owner, '2026-12-15', '2026-12-15');
+    expect(dailyText({ cafe: 'Кафе', day: '2026-12-15', ...rep })).toContain('Киреше: 0 сом');
   });
 });

@@ -270,3 +270,32 @@ model OrderCounter {
 
   @@map("order_counters")
 }
+
+enum CallKind {
+  waiter
+  bill
+}
+
+// Кардар столдон официантты чакырды же эсеп сурады
+model TableCall {
+  id           Int       @id @default(autoincrement())
+  table_number Int
+  kind         CallKind
+  created_at   DateTime  @default(now()) @db.Timestamptz(3)
+  done_at      DateTime? @db.Timestamptz(3)
+  done_by      Int?
+
+  @@index([done_at, created_at])
+  @@map("table_calls")
+}
+
+// Telegram чаттары — бир гана сап (id = 1). Боттун токени базада эмес, .env ичинде
+model Telegram {
+  id              Int     @id @default(1)
+  owner_chat      String? // күндүк киреше, жокко чыгаруу жана кайтаруу
+  staff_chat      String? // столдордун чакыруусу (официанттардын тобу)
+  report_at       String  @default("23:30")
+  last_report_day String?
+
+  @@map("telegram")
+}

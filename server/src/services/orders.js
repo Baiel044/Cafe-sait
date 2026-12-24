@@ -269,17 +269,19 @@ async function approverByPin(user, order, pin) {
  * POST /orders/:id/cancel — төлөнө элек заказ, себеби милдеттүү.
  * Тамак даяр же берилген болсо, кассирге админдин PIN'и керек.
  */
-export async function cancelOrder(user, id, { reason, pin }, bus) {
+export async function cancelOrder(user, id, { reason, pin }, bus, telegram) {
   const needsPin = (o) => user.role === 'cashier' && ['ready', 'served'].includes(o.status);
   const cur = await findOrder(id);
   if (cur.paid_at || !UNPAID.includes(cur.status))
     throw new ApiError(409, 'only_unpaid_can_be_cancelled');
   const approver = needsPin(cur) ? await approverByPin(user, cur, pin) : null;
+  let was;
   const o = await prisma.$transaction(async (tx) => {
     const o = await lockOrder(tx, id);
     if (o.paid_at) throw new ApiError(409, 'only_unpaid_can_be_cancelled');
     // PIN'сиз сурам менен катар ашпозчу «Даяр» басып жиберсе
     if (needsPin(o) && !approver) throw new ApiError(403, 'admin_pin_required');
+    was = o.status;
     const shift = await openShiftOf(user.id, tx);
     await transition(
       tx,
@@ -303,11 +305,13 @@ export async function cancelOrder(user, id, { reason, pin }, bus) {
     return findOrder(o.id, tx);
   });
   bus.emit('order:status', { id: o.id, order_number: o.order_number, status: o.status });
+  // Күтпөйбүз: Telegram жай болсо, кассир кармалбайт
+  telegram?.orderCancelled({ order: o, was, reason, by: user.name, approver: approver?.name });
   return fullView(o);
 }
 
 /** POST /orders/:id/refund — админ же ээси гана. */
-export async function refundOrder(user, id, reason, bus) {
+export async function refundOrder(user, id, reason, bus, telegram) {
   const o = await prisma.$transaction(async (tx) => {
     const o = await lockOrder(tx, id);
     const payment = await tx.payment.findUnique({ where: { order_id: o.id } });
@@ -335,6 +339,7 @@ export async function refundOrder(user, id, reason, bus) {
     return findOrder(o.id, tx);
   });
   bus.emit('order:status', { id: o.id, order_number: o.order_number, status: o.status });
+  telegram?.orderRefunded({ order: o, reason, by: user.name });
   return fullView(o);
 }
 

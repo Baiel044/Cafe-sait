@@ -4,7 +4,7 @@
     <div class="container">
       <div class="row head">
         <div class="seg">
-          <button v-for="tb in ['dashboard', 'reports', 'shifts']" :key="tb" :class="{ on: tab === tb }" @click="tab = tb">{{ t(tb) }}</button>
+          <button v-for="tb in ['dashboard', 'reports', 'shifts', 'telegram']" :key="tb" :class="{ on: tab === tb }" @click="tab = tb">{{ tb === 'telegram' ? 'Telegram' : t(tb) }}</button>
         </div>
         <div class="spacer" />
         <button class="btn btn-sm" @click="demo">🧪 {{ t('demoData') }}</button>
@@ -112,6 +112,8 @@
         </template>
       </template>
 
+      <TelegramPanel v-if="tab === 'telegram'" :cafe="cafeName" class="mt" />
+
       <!-- ============ SHIFTS ============ -->
       <template v-if="tab === 'shifts'">
         <div class="tbl-wrap">
@@ -149,6 +151,7 @@ import { printZReport, printHtml, esc } from '../utils/print.js';
 import { downloadXlsx } from '../utils/export.js';
 import { toast, toastError } from '../utils/toast.js';
 import StaffBar from '../components/StaffBar.vue';
+import TelegramPanel from '../components/owner/TelegramPanel.vue';
 import ChartBox from '../components/owner/ChartBox.vue';
 
 const methodIcon = { cash: '💵', card: '💳', qr: '📱' };

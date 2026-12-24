@@ -8,7 +8,7 @@ export const DEMO_USERS = [
   { name: 'Нурлан (ашпозчу)', login: 'cook', password: 'cook123', role: 'cook' },
 ];
 
-export const DB_VERSION = 5;
+export const DB_VERSION = 6;
 
 // Демодо админдин PIN'и — 1234 (кассир берилген заказды жокко чыгарганда суралат)
 export const DEMO_PIN = '1234';
@@ -37,6 +37,7 @@ const menuItemFrom = (i, id = i.id) => ({
  * v3: сүрөтү жок баштапкы тамактарга сүрөт (админ жүктөгөн сүрөткө тийбейт).
  * v4: менюнун орусчасы; Википедиядагы сүрөттөрдүн ордуна сайттын өз сүрөттөрү.
  * v5: 0,5 жана 0,7 порциянын баалары.
+ * v6: столдордун чакыруулары.
  */
 export function migrateDb(db, menu = menuJson) {
   if ((db.version || 1) >= DB_VERSION) return false;
@@ -66,6 +67,7 @@ export function migrateDb(db, menu = menuJson) {
   }
   // Эски жолдо 'paid','cooking','ready','served' заказдар төлөнүп бүткөн — эми алардын акыркы статусу 'paid'
   for (const o of db.orders) if (['cooking', 'ready', 'served'].includes(o.status) && o.paid_at) o.status = 'paid';
+  db.table_calls ??= [];
   db.version = DB_VERSION;
   return true;
 }
@@ -118,6 +120,7 @@ export async function createInitialDb(now = Date.now(), menu = menuJson) {
     shifts: [],
     refunds: [],
     audit_log: [],
+    table_calls: [],
     seq: {
       users: users.length,
       categories: categories.length,

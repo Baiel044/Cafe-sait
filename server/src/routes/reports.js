@@ -4,6 +4,7 @@ import { ah, parse } from '../lib/errors.js';
 import { send } from '../lib/serialize.js';
 import { requireRole, publicUser } from '../lib/auth.js';
 import { prisma } from '../db.js';
+import * as S from '../../../shared/schemas.js';
 import * as R from '../services/reports.js';
 import { getSettings } from '../services/settings.js';
 import { reportPdf } from '../services/pdf.js';
@@ -16,7 +17,7 @@ const rangeQ = z
   .refine((q) => q.from <= q.to, { message: 'range', path: ['from'] });
 const filtersQ = z.object({
   status: z
-    .enum(['accepted', 'cooking', 'ready', 'served', 'paid', 'cancelled', 'refunded'])
+    .enum(['pending', 'accepted', 'cooking', 'ready', 'served', 'paid', 'cancelled', 'refunded'])
     .optional(),
   cashier_id: z.coerce.number().int().positive().optional(),
   method: z.enum(['cash', 'card', 'qr']).optional(),
@@ -25,7 +26,7 @@ const ordersQ = z
   .object({ from: z.coerce.number().int(), to: z.coerce.number().int() })
   .and(filtersQ);
 
-export function reportRoutes({ config }) {
+export function reportRoutes({ config, telegram }) {
   const r = Router();
   r.use(requireRole('owner'));
 
@@ -99,6 +100,39 @@ export function reportRoutes({ config }) {
     ah(async (req, res) =>
       send(res, (await prisma.user.findMany({ orderBy: { id: 'asc' } })).map(publicUser)),
     ),
+  );
+
+  // ---- Telegram ----
+  const target = (req) => parse(S.telegramTargetSchema, req.body).target;
+  r.get(
+    '/telegram',
+    ah(async (req, res) => send(res, await telegram.status())),
+  );
+  r.patch(
+    '/telegram',
+    ah(async (req, res) => {
+      const { report_at } = parse(S.telegramSchema, req.body);
+      send(res, await telegram.setReportAt(req.user, report_at));
+    }),
+  );
+  r.post(
+    '/telegram/link',
+    ah(async (req, res) => send(res, await telegram.link(target(req)))),
+  );
+  r.post(
+    '/telegram/check',
+    ah(async (req, res) => send(res, await telegram.check(req.user, target(req)))),
+  );
+  r.post(
+    '/telegram/unlink',
+    ah(async (req, res) => send(res, await telegram.unlink(req.user, target(req)))),
+  );
+  r.post(
+    '/telegram/send-now',
+    ah(async (req, res) => {
+      await telegram.sendNow();
+      res.status(204).end();
+    }),
   );
 
   r.post(

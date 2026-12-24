@@ -540,6 +540,66 @@ export class LocalServer {
     });
   }
 
+  // ================= ЧАКЫРУУЛАР =================
+  #tableByToken(db, token) {
+    const t = db.tables.find((x) => x.qr_token === token);
+    if (!t) throw new ApiError(404, 'table_not_found');
+    return t.number;
+  }
+
+  // Унутулуп калган чакыруу эртеси көрүнбөсүн
+  #activeCalls(db) {
+    return db.table_calls.filter((c) => !c.done_at && c.created_at > this.now() - 2 * HOUR);
+  }
+
+  /** POST /calls — столдогу кардар официантты чакырат же эсеп сурайт */
+  async createCall(body) {
+    await this.ready;
+    const { table_token, kind } = parse(S.callSchema, body);
+    this.#rateLimit('call:' + table_token, 20, 10 * 60_000);
+    let isNew = false;
+    const c = this.#tx((db) => {
+      const number = this.#tableByToken(db, table_token);
+      if (!db.shifts.some((s) => !s.closed_at)) throw new ApiError(409, 'no_open_shift');
+      const old = this.#activeCalls(db).find((x) => x.table_number === number && x.kind === kind);
+      if (old) return clone(old);
+      isNew = true;
+      const c = { id: this.#nextId(db, 'table_calls'), table_number: number, kind, created_at: this.now(), done_at: null };
+      db.table_calls.push(c);
+      return clone(c);
+    });
+    if (isNew) this.bus.emit('table:call', { id: c.id, table_number: c.table_number, kind });
+    return { id: c.id, kind, created_at: c.created_at };
+  }
+
+  async tableCalls(token) {
+    await this.ready;
+    const db = this.#db();
+    const number = this.#tableByToken(db, token);
+    return this.#activeCalls(db)
+      .filter((c) => c.table_number === number)
+      .map((c) => ({ id: c.id, kind: c.kind, created_at: c.created_at }));
+  }
+
+  async listCalls(token) {
+    await this.ready;
+    const db = this.#db();
+    this.#auth(db, token, ['cashier']);
+    return clone(this.#activeCalls(db));
+  }
+
+  async finishCall(token, id) {
+    await this.ready;
+    this.#tx((db) => {
+      const user = this.#auth(db, token, ['cashier']);
+      const c = db.table_calls.find((x) => x.id === id);
+      if (!c) throw new ApiError(404, 'not_found');
+      c.done_at ??= this.now();
+      c.done_by ??= user.id;
+    });
+    this.bus.emit('table:call_done', { id });
+  }
+
   // ================= SHIFTS =================
   async currentShift(token) {
     await this.ready;
