@@ -95,6 +95,8 @@ export async function seed(db = prisma, { withMenu = true } = {}) {
         weight: i.weight,
         weight_ru: i.weight_ru,
         price: i.price.toFixed(2),
+        price_05: i.price_05?.toFixed(2) ?? null,
+        price_07: i.price_07?.toFixed(2) ?? null,
         emoji: i.emoji,
         image_url: i.image_url,
       })),

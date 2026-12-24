@@ -6,6 +6,7 @@ import { audit } from '../lib/audit.js';
 import { dec } from '../lib/serialize.js';
 import { publicUser } from '../lib/auth.js';
 import { imageRefSchema } from '../../../shared/schemas.js';
+import { portionPrice, withPortion } from '../../../shared/portions.js';
 import { getSettings } from './settings.js';
 
 const num = (d) => Number(d);
@@ -144,6 +145,8 @@ export async function saveMenuItem(user, id, data) {
       description: data.description,
       description_ru: data.description_ru,
       price: dec(data.price),
+      price_05: data.price_05 === null ? null : dec(data.price_05),
+      price_07: data.price_07 === null ? null : dec(data.price_07),
       weight: data.weight,
       weight_ru: data.weight_ru,
       emoji: data.emoji,
@@ -164,6 +167,22 @@ export async function saveMenuItem(user, id, data) {
           num(it.price),
           Number(data.price),
         );
+      for (const [k, portion] of [
+        ['price_07', 0.7],
+        ['price_05', 0.5],
+      ]) {
+        const was = portionPrice(it, portion);
+        if (was !== data[k])
+          await audit(
+            tx,
+            user,
+            'price_change',
+            'menu_item',
+            withPortion(it.name, portion),
+            was,
+            data[k],
+          );
+      }
       const upd = await tx.menuItem.update({ where: { id }, data: fields });
       await audit(
         tx,

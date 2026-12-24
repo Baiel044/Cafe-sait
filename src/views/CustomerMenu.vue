@@ -48,12 +48,17 @@
                   <span v-if="!it.is_available" class="na">{{ t('unavailable') }}</span>
                 </div>
                 <h3>{{ loc(it) }}</h3>
-                <p class="cost"><span class="price num">{{ formatSom(it.price) }}</span><span v-if="it.weight" class="weight">{{ loc(it, 'weight') }}</span></p>
+                <p class="cost"><span class="price num">{{ formatSom(it.price) }}</span><span v-if="it.weight" class="weight">{{ loc(it, 'weight') }}</span><span v-if="portionsOf(it).length > 1" class="sizes num">{{ portionsOf(it).slice(1).reverse().map((p) => portionLabel(p.portion)).join(' · ') }}</span></p>
                 <button type="button" class="more" :aria-label="`${loc(it)}, ${formatSom(it.price)}`" @click="openDish(it, c)"></button>
                 <div v-if="it.is_available && !blocked" class="buy">
                   <Transition name="swap" mode="out-in">
-                    <div v-if="cart.qtyOf(it.id)" key="q" class="stepper">
-                      <button :aria-label="'− ' + loc(it)" @click="cart.dec(it.id)">−</button>
+                    <!-- Порциясы бар тамакта «+» терезени ачат: кардар порциясын тандайт -->
+                    <button v-if="portionsOf(it).length > 1" key="p" class="add" :aria-label="`${t('choosePortion')}: ${loc(it)}`" @click="openDish(it, c)">
+                      <b v-if="cart.qtyOf(it.id)" :key="cart.qtyOf(it.id)" class="num tick">{{ cart.qtyOf(it.id) }}</b>
+                      <svg v-else viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
+                    </button>
+                    <div v-else-if="cart.qtyOf(it.id)" key="q" class="stepper">
+                      <button :aria-label="'− ' + loc(it)" @click="cart.dec(it.id + ':1')">−</button>
                       <b :key="cart.qtyOf(it.id)" class="num tick">{{ cart.qtyOf(it.id) }}</b>
                       <button :aria-label="'+ ' + loc(it)" @click="add(it, $event)">+</button>
                     </div>
@@ -137,16 +142,16 @@
               </div>
               <p v-if="!cart.count" class="empty">{{ t('cartEmpty') }}. {{ t('cartHint') }}</p>
               <TransitionGroup v-else name="line" tag="ul" class="lines">
-                <li v-for="l in cart.lines" :key="l.id">
+                <li v-for="l in cart.lines" :key="l.key">
                   <span class="em"><img v-if="imgOf(l.id)" :src="imgOf(l.id)" alt="" /><template v-else>{{ l.emoji }}</template></span>
                   <div class="ln">
-                    <b>{{ loc(l) }}</b>
+                    <b>{{ withPortion(loc(l), l.portion) }}</b>
                     <span class="num muted">{{ formatSom(mul(l.price, l.quantity)) }}</span>
                   </div>
                   <div class="stepper">
-                    <button :aria-label="'− ' + loc(l)" @click="cart.dec(l.id)">−</button>
+                    <button :aria-label="'− ' + loc(l)" @click="cart.dec(l.key)">−</button>
                     <b :key="l.quantity" class="num tick">{{ l.quantity }}</b>
-                    <button :aria-label="'+ ' + loc(l)" @click="cart.add(l)">+</button>
+                    <button :aria-label="'+ ' + loc(l)" @click="cart.inc(l.key)">+</button>
                   </div>
                 </li>
               </TransitionGroup>
@@ -218,6 +223,7 @@ import { customerOrderSchema } from '../../shared/schemas.js';
 import LangSwitch from '../components/LangSwitch.vue';
 import DishSheet from '../components/DishSheet.vue';
 import FeltBand from '../components/FeltBand.vue';
+import { portionsOf, portionLabel, withPortion } from '../../shared/portions.js';
 import { parseHours, minutesSinceOpen } from '../../shared/hours.js';
 
 const isDemo = import.meta.env.VITE_API_MODE !== 'http';
@@ -335,10 +341,10 @@ function openDish(it, c) {
 function closeDish() {
   if (dish.value) return morph(dish.value.id, () => (dish.value = null));
 }
-async function addDish(n) {
+async function addDish(n, portion) {
   const it = dish.value;
   await closeDish();
-  cart.add(it, n);
+  cart.add(it, n, portion);
 }
 function onKey(e) {
   if (e.key !== 'Escape') return;
@@ -430,7 +436,7 @@ async function submit() {
     ...form,
     ...(form.type === 'dine_in' && { customer_name: '', customer_phone: '' }),
     table_token: form.type === 'dine_in' ? tableToken.value : null,
-    items: cart.lines.map((l) => ({ menu_item_id: l.id, quantity: l.quantity })),
+    items: cart.lines.map((l) => ({ menu_item_id: l.id, portion: l.portion, quantity: l.quantity })),
   };
   const v = customerOrderSchema.safeParse(body);
   if (!v.success) {
@@ -450,7 +456,7 @@ async function submit() {
   } catch (e) {
     toastError(e);
     if (e.code === 'table_not_found') forgetTable();
-    if (['item_unavailable', 'no_open_shift', 'cafe_closed', 'not_accepting_orders'].includes(e.code)) load();
+    if (['item_unavailable', 'portion_unavailable', 'no_open_shift', 'cafe_closed', 'not_accepting_orders'].includes(e.code)) load();
   } finally {
     busy.value = false;
   }
@@ -597,6 +603,7 @@ svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; 
 .add svg { width: 22px; height: 22px; stroke-width: 2.4; }
 .add:hover { background: var(--brand-dark); }
 .add:active { transform: scale(0.9); }
+.sizes { padding: 0 0.4rem; border-radius: 6px; background: var(--saffron-soft); color: var(--ink); font-size: 0.8rem; font-weight: 700; }
 .stepper { display: inline-flex; align-items: center; justify-content: space-between; flex: none; width: 118px; height: 44px; border-radius: 12px; background: var(--night); color: #fff; }
 .buy .stepper { box-shadow: 0 3px 10px rgba(28, 32, 56, 0.28); }
 .stepper button { width: 44px; height: 44px; border: 0; background: none; color: inherit; font: inherit; font-size: 1.2rem; font-weight: 700; cursor: pointer; }

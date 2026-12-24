@@ -76,6 +76,8 @@ model MenuItem {
   description    String   @default("")
   description_ru String   @default("")
   price          Decimal  @db.Decimal(10, 2)
+  price_05       Decimal? @db.Decimal(10, 2) // null — мындай порция жок
+  price_07       Decimal? @db.Decimal(10, 2)
   image_url      String?
   emoji          String   @default("🍽️")
   weight         String   @default("")
@@ -141,6 +143,7 @@ model OrderItem {
   // аты жана баасы көчүрүлүп сакталат — меню өзгөрсө да эски чектер туура калат
   item_name    String
   item_name_ru String  @default("")
+  portion      Decimal @default(1) @db.Decimal(2, 1)
   unit_price   Decimal @db.Decimal(10, 2)
   quantity     Int
   line_total   Decimal @db.Decimal(10, 2)

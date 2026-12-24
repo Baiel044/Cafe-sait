@@ -231,16 +231,16 @@
         <h2>{{ t('createOrder') }}</h2>
         <input v-model="manualQ" type="search" :placeholder="t('search')" />
         <div class="mlist">
-          <button v-for="it in manualItems" :key="it.id" type="button" class="mitem" :disabled="!it.is_available" @click="addManual(it)">
-            <span>{{ it.emoji }} {{ loc(it) }}</span><span class="num muted">{{ formatSom(it.price, false) }}</span>
-            <b v-if="manual.lines[it.id]" class="cnt">{{ manual.lines[it.id] }}</b>
+          <button v-for="it in manualItems" :key="it.key" type="button" class="mitem" :disabled="!it.item.is_available" @click="addManual(it.key)">
+            <span>{{ it.item.emoji }} {{ withPortion(loc(it.item), it.portion) }}</span><span class="num muted">{{ formatSom(it.price, false) }}</span>
+            <b v-if="manual.lines[it.key]" class="cnt">{{ manual.lines[it.key] }}</b>
           </button>
         </div>
         <ul class="mlines">
           <li v-for="(q, id) in manual.lines" :key="id" class="row">
-            <span>{{ loc(menuMap[id]) }}</span><div class="spacer" />
+            <span>{{ withPortion(loc(menuMap[id].item), menuMap[id].portion) }}</span><div class="spacer" />
             <button type="button" class="btn btn-sm" @click="decManual(id)">−</button><b class="num">{{ q }}</b>
-            <button type="button" class="btn btn-sm" @click="addManual(menuMap[id])">+</button>
+            <button type="button" class="btn btn-sm" @click="addManual(id)">+</button>
           </li>
         </ul>
         <div class="seg">
@@ -260,6 +260,7 @@
 import { ref, reactive, computed, onMounted, onUnmounted, watch, nextTick } from 'vue';
 import { api, realtime } from '../api/index.js';
 import { t, loc } from '../i18n.js';
+import { portionsOf, withPortion } from '../../shared/portions.js';
 import { matcher } from '../utils/search.js';
 import { cafeName, setCafeName } from '../utils/cafe.js';
 import { useAuth } from '../stores/auth.js';
@@ -424,10 +425,12 @@ async function doCloseShift() {
 
 // ---- кассадан заказ ----
 const menu = ref([]);
-const menuMap = computed(() => Object.fromEntries(menu.value.map((i) => [i.id, i])));
+// Ар бир порция өзүнчө баскыч: «Лагман», «Лагман (0,7)», «Лагман (0,5)»
+const entries = (items) => items.flatMap((item) => portionsOf(item).map((p) => ({ ...p, item, key: `${item.id}:${p.portion}` })));
+const menuMap = computed(() => Object.fromEntries(entries(menu.value).map((e) => [e.key, e])));
 const manualQ = ref('');
 const manual = reactive({ lines: {}, type: 'takeaway', table_number: null, comment: '' });
-const manualItems = computed(() => menu.value.filter(matcher(manualQ.value)));
+const manualItems = computed(() => entries(menu.value.filter(matcher(manualQ.value))));
 const manualTotal = computed(() => sum(Object.entries(manual.lines).map(([id, q]) => mul(menuMap.value[id]?.price || 0, q))));
 
 async function openManual() {
@@ -436,7 +439,7 @@ async function openManual() {
   manualQ.value = '';
   modal.value = 'manual';
 }
-const addManual = (it) => (manual.lines[it.id] = (manual.lines[it.id] || 0) + 1);
+const addManual = (key) => (manual.lines[key] = (manual.lines[key] || 0) + 1);
 function decManual(id) {
   if (--manual.lines[id] <= 0) delete manual.lines[id];
 }
@@ -446,7 +449,7 @@ async function doManual() {
       type: manual.type,
       table_number: manual.type === 'dine_in' ? manual.table_number : null,
       comment: manual.comment,
-      items: Object.entries(manual.lines).map(([id, q]) => ({ menu_item_id: Number(id), quantity: q })),
+      items: Object.entries(manual.lines).map(([key, q]) => ({ menu_item_id: menuMap.value[key].item.id, portion: menuMap.value[key].portion, quantity: q })),
     });
     modal.value = null;
     await load();

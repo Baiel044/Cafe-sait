@@ -8,7 +8,7 @@ export const DEMO_USERS = [
   { name: 'Нурлан (ашпозчу)', login: 'cook', password: 'cook123', role: 'cook' },
 ];
 
-export const DB_VERSION = 4;
+export const DB_VERSION = 5;
 
 // Демодо админдин PIN'и — 1234 (кассир берилген заказды жокко чыгарганда суралат)
 export const DEMO_PIN = '1234';
@@ -21,6 +21,8 @@ const menuItemFrom = (i, id = i.id) => ({
   description: i.description || '',
   description_ru: i.description_ru || '',
   price: i.price,
+  price_05: i.price_05 ?? null,
+  price_07: i.price_07 ?? null,
   image_url: i.image_url || null,
   emoji: i.emoji || '🍽️',
   weight: i.weight || '',
@@ -34,6 +36,7 @@ const menuItemFrom = (i, id = i.id) => ({
  * v2: «Байэл» аталышы; жаңы тамактар; төлөм акырында (мурун төлөнгөн заказдар — 'paid').
  * v3: сүрөтү жок баштапкы тамактарга сүрөт (админ жүктөгөн сүрөткө тийбейт).
  * v4: менюнун орусчасы; Википедиядагы сүрөттөрдүн ордуна сайттын өз сүрөттөрү.
+ * v5: 0,5 жана 0,7 порциянын баалары.
  */
 export function migrateDb(db, menu = menuJson) {
   if ((db.version || 1) >= DB_VERSION) return false;
@@ -54,6 +57,9 @@ export function migrateDb(db, menu = menuJson) {
     const b = base.get(i.name);
     if (b && (!i.image_url || i.image_url.includes('wikimedia.org'))) i.image_url = b.image_url;
     i.name_ru ??= b?.name_ru || '';
+    // Админ толук бааны өзгөрткөн болсо, порциянын үлгү баасы туура келбейт
+    if (i.price_05 === undefined) i.price_05 = (b?.price === i.price && b.price_05) || null;
+    if (i.price_07 === undefined) i.price_07 = (b?.price === i.price && b.price_07) || null;
     // Админ кыргызчасын өзгөрткөн болсо, эски котормо туура келбейт
     i.description_ru ??= (b?.description === i.description && b?.description_ru) || '';
     i.weight_ru ??= (b?.weight === i.weight && b?.weight_ru) || '';

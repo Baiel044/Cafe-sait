@@ -71,10 +71,11 @@ export function topItems(db, from, to, limit = 10) {
   const map = new Map();
   for (const { order } of paidInRange(db, from, to)) {
     for (const it of order.items) {
-      const row = map.get(it.menu_item_id) || { menu_item_id: it.menu_item_id, name: it.item_name, quantity: 0, total: 0 };
+      const key = `${it.menu_item_id}:${it.portion ?? 1}`; // порциялар өзүнчө саналат
+      const row = map.get(key) || { menu_item_id: it.menu_item_id, name: it.item_name, quantity: 0, total: 0 };
       row.quantity += it.quantity;
       row.total = sum([row.total, it.line_total]);
-      map.set(it.menu_item_id, row);
+      map.set(key, row);
     }
   }
   return [...map.values()].sort((a, b) => b.quantity - a.quantity || b.total - a.total).slice(0, limit);

@@ -5,6 +5,7 @@ import * as R from './reports.js';
 import { createInitialDb, migrateDb, DEMO_PIN } from './seed.js';
 import { hashPassword, verifyPassword, randomToken } from './hash.js';
 import { mul, sum, sub, round2 } from '../../utils/money.js';
+import { portionPrice, withPortion } from '../../../shared/portions.js';
 import { isOpenAt } from '../../../shared/hours.js';
 import { dayKey, periodRange, startOfDayTs, addDays, HOUR, DAY } from '../../utils/time.js';
 
@@ -256,24 +257,32 @@ export class LocalServer {
           tableNumber = data.table_number;
         }
       }
-      // бир эле позиция эки жолу келсе — бириктиребиз
+      // бир тамактын бир эле порциясы эки жолу келсе — бириктиребиз
       const qty = new Map();
-      for (const it of data.items) qty.set(it.menu_item_id, (qty.get(it.menu_item_id) || 0) + it.quantity);
+      for (const it of data.items) {
+        const key = `${it.menu_item_id}:${it.portion}`;
+        const line = qty.get(key) || { menuItemId: it.menu_item_id, portion: it.portion, quantity: 0 };
+        line.quantity += it.quantity;
+        qty.set(key, line);
+      }
       const items = [];
       let lineId = 1;
-      for (const [menuItemId, quantity] of qty) {
+      for (const { menuItemId, portion, quantity } of qty.values()) {
         const mi = db.menu_items.find((m) => m.id === menuItemId);
         if (!mi || mi.is_archived) throw new ApiError(400, 'item_not_found', { menu_item_id: menuItemId });
         if (!mi.is_available) throw new ApiError(409, 'item_unavailable', { name: mi.name });
+        const price = portionPrice(mi, portion);
+        if (price === null) throw new ApiError(409, 'portion_unavailable', { name: mi.name });
         items.push({
           id: lineId++,
           menu_item_id: mi.id,
           category_id: mi.category_id,
-          item_name_ru: mi.name_ru || '',
-          item_name: mi.name, // аты жана баасы көчүрүлүп сакталат
-          unit_price: mi.price,
+          portion,
+          item_name_ru: withPortion(mi.name_ru || '', portion),
+          item_name: withPortion(mi.name, portion), // аты жана баасы көчүрүлүп сакталат
+          unit_price: price,
           quantity,
-          line_total: mul(mi.price, quantity),
+          line_total: mul(price, quantity),
         });
       }
       // Сайттан «Алып кетүү»: кассир ырастамайынча кухняга кетпейт
@@ -684,6 +693,10 @@ export class LocalServer {
         if (!it) throw new ApiError(404, 'not_found');
         if (it.price !== data.price) {
           this.#audit(db, user, 'price_change', 'menu_item', it.name, it.price, data.price);
+        }
+        for (const [k, portion] of [['price_07', 0.7], ['price_05', 0.5]]) {
+          const was = portionPrice(it, portion);
+          if (was !== data[k]) this.#audit(db, user, 'price_change', 'menu_item', withPortion(it.name, portion), was, data[k]);
         }
         const before = { name: it.name, category_id: it.category_id, is_available: it.is_available };
         Object.assign(it, { ...data, image_url: data.image_url ?? it.image_url });

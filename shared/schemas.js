@@ -8,6 +8,10 @@ const phone = z
 
 export const orderItemSchema = z.object({
   menu_item_id: z.number().int().positive(),
+  portion: z
+    .union([z.literal(1), z.literal(0.7), z.literal(0.5)])
+    .optional()
+    .default(1),
   quantity: z.number().int().min(1).max(99),
 });
 
@@ -87,6 +91,8 @@ export const menuItemSchema = z.object({
   description: z.string().trim().max(300).optional().default(''),
   description_ru: z.string().trim().max(300).optional().default(''),
   price: z.number().positive().max(1_000_000),
+  price_05: z.number().positive().max(1_000_000).nullable().optional().default(null),
+  price_07: z.number().positive().max(1_000_000).nullable().optional().default(null),
   weight: z.string().trim().max(30).optional().default(''),
   weight_ru: z.string().trim().max(30).optional().default(''),
   image_url: z.string().max(3_000_000).nullable().optional(), // серверде imageRefSchema менен да текшерилет
